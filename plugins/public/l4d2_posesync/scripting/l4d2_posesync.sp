@@ -1787,12 +1787,8 @@ MRESReturn Detour_Backtrack_Post_Impl(DHookReturn hReturn, DHookParam hParams)
 	// has not moved). Its animation frame still has to be the client's.
 	bool rewound = hReturn.Value;
 	bool inPlace = false;
-	// sparse records: the engine refused over a gap between its records that the client
-	// interpolated across (checked first: an entity standing at its newest record can still have
-	// the gap between that record and the target time)
-	if (!rewound && g_bApplied[entity] && g_bEnabled && g_bCanMove && IsValidEntity(entity)
-		&& SparseRewind(entity, hParams.Get(2)))
-		rewound = true;
+	// The sparse record bridge (SparseRewind) is not called: suspected of leaving entities
+	// teleported or stuck in walls. An entity the engine refuses over a gap between its records stays at the present.
 	if (!rewound && g_bApplied[entity] && IsValidEntity(entity) && NothingToMove(entity, hParams.Get(2)))
 	{
 		rewound = true;
@@ -2520,7 +2516,7 @@ void ReleaseFollowers()
 // model throughout, no interpolation reset in between and no parent, it is moved to its recorded
 // position (common infected and witches: also yaw) at the target time. Players keep their present
 // bounds; their body yaw is set by the rewind already. RestoreEntity puts it back.
-bool SparseRewind(int entity, float target)
+stock bool SparseRewind(int entity, float target)
 {
 	ArrayList h = g_hHistory[entity];
 	if (g_bSparseMoved[entity] || h == null || g_iCount[entity] < 2 || g_iHistRef[entity] != EntIndexToEntRef(entity))
@@ -5885,7 +5881,7 @@ void FinishProfile()
 
 // Simulation time of the newest update the shooter's client had (the command's tick_count, i.e. the
 // engine's target time plus the shooter's lerp, in whole ticks), relative to a draw time.
-float ClientNewestUpdate(int entity, float drawT)
+stock float ClientNewestUpdate(int entity, float drawT)
 {
 	float cvarLerp;
 	float lerp = GetShooterLerp(g_iShooter, cvarLerp);
