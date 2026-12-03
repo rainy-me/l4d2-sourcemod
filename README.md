@@ -147,7 +147,7 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
     특정 물체 위에 서 있을 때 스모커에게 잡히면 즉시 조작이 불가능한 버그를 고칩니다.
 
 37. [l4d2_spit_fizzle](/plugins/rainy/l4d2_spit_fizzle/)  
-    스피터가 죽거나 스태거에 걸리면 스핏 투사체가 사라지고 스핏 웅덩이가 더 이상 커지지 않습니다.
+    스피터가 죽거나 스태거에 걸리면 스핏 투사체가 사라집니다.
 
 38. [l4d2_static_shotgun_spread](/plugins/rainy/l4d2_static_shotgun_spread/)  
     샷건 펠릿을 바닐라 위력에 맞춘 고정 링 패턴으로 발사합니다.
