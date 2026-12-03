@@ -6,7 +6,9 @@ from collections.abc import Iterator
 from pathlib import Path
 
 REPO = Path(__file__).parent
-PLUGIN_DIRS = [REPO / "plugins" / d for d in ("libs", "public", "rainy")]  # plugins/archive는 설치 안 함
+PLUGIN_DIRS = [
+    REPO / "plugins" / d for d in ("libs", "public", "rainy")
+]  # plugins/archive는 설치 안 함
 STEAM_KEYS = (
     (winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam"),
     (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam"),
@@ -71,7 +73,9 @@ def install(game_dir: Path) -> None:
         *((d, game_dir / "addons/sourcemod") for d in PLUGIN_DIRS),
         (REPO / "plugins_metamod", game_dir),
     ):
-        for item in sorted(i for i in src.iterdir() if i.is_dir() and not i.name.endswith("-linux")):
+        for item in sorted(
+            i for i in src.iterdir() if i.is_dir() and not i.name.endswith("-linux")
+        ):
             shutil.copytree(item, dst, dirs_exist_ok=True)
     print("설치 완료.")
 
@@ -82,10 +86,17 @@ def compile_plugins(game_dir: Path) -> None:
     failed = []  # 하나가 실패해도 나머지는 끝까지 컴파일한다
 
     for sp in sorted(i.name for d in PLUGIN_DIRS for i in d.glob("*/scripting/*.sp")):
-        print(f"\n컴파일: {sp}", flush=True)  # flush so it lands before spcomp's own output
+        # flush해야 spcomp 출력보다 먼저 찍힌다
+        print(f"\n컴파일: {sp}", flush=True)
         result = subprocess.run(
-            [scripting_dir / "spcomp.exe", sp, "-iinclude", f"-o../plugins/{Path(sp).stem}.smx"],
+            [
+                scripting_dir / "spcomp.exe",
+                sp,
+                "-iinclude",
+                f"-o../plugins/{Path(sp).stem}.smx",
+            ],
             cwd=scripting_dir,
+            check=False,
         )
         if result.returncode != 0:
             failed.append(sp)
