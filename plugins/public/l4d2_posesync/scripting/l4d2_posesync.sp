@@ -1821,10 +1821,11 @@ MRESReturn Detour_Backtrack_Post_Impl(DHookReturn hReturn, DHookParam hParams)
 			FlushBones(entity);
 	}
 
-	// players, common infected and witches: where the shooter's client drew it (a Hermite curve
-	// through the samples it received, or its newest one held when it draws past it)
+	// players: where the shooter's client drew it (a Hermite curve through the samples it
+	// received, or its newest one held when it draws past it). Common infected are left at the
+	// engine's linear interpolation.
 	if (active && !inPlace && g_bCanMove && !g_bSparseMoved[entity] && !g_bInWindow[entity]
-		&& (entity <= MaxClients || common) && MoveToClientPosition(entity, hParams.Get(2)))
+		&& entity <= MaxClients && MoveToClientPosition(entity, hParams.Get(2)))
 		FlushBones(entity);
 
 	// common infected / witches: the client's own aim at its look-at target (from where it was
