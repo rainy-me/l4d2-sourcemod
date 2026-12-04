@@ -1821,12 +1821,7 @@ MRESReturn Detour_Backtrack_Post_Impl(DHookReturn hReturn, DHookParam hParams)
 			FlushBones(entity);
 	}
 
-	// players: where the shooter's client drew it (a Hermite curve through the samples it
-	// received, or its newest one held when it draws past it). Common infected are left at the
-	// engine's linear interpolation.
-	if (active && !inPlace && g_bCanMove && !g_bSparseMoved[entity] && !g_bInWindow[entity]
-		&& entity <= MaxClients && MoveToClientPosition(entity, hParams.Get(2)))
-		FlushBones(entity);
+	// MoveToClientPosition is not called: every entity is left at the engine's linear interpolation.
 
 	// common infected / witches: the client's own aim at its look-at target (from where it was
 	// rewound to) and its move blend from its velocity estimate
@@ -4819,32 +4814,7 @@ bool FindEyeLockStart(int entity, PoseModel pm, float clock, float &start)
 // Networked eye angles at time t, interpolated between records like the client does.
 bool LookupEye(int entity, float t, float &pitch, float &yaw)
 {
-	// the client interpolates m_angEyeAngles (linearly, it is a QAngle) between the states it received
-	if (entity <= MaxClients && entity < PTX_MAX && g_iShooter > 0 && g_iShooter < PTX_MAX && g_iPlTxCount[g_iShooter][entity] > 0)
-	{
-		CSamples cs;
-		float cvarLerp;
-		// the client draws TICKS_TO_TIME(TIME_TO_TICKS(lerp) + 1) behind its clock
-		float clock = t + float(RoundToNearest(GetShooterLerp(g_iShooter, cvarLerp) / g_fTick) + 1) * g_fTick;
-		if (BuildClientSamples(entity, g_iShooter, clock, t, cs))
-		{
-			ArrayList h = g_hHistory[entity];
-			int ia = (cs.nBelow > 0) ? cs.iB[0] : cs.iN;
-			if (h.Get(ia, REC_HASEYE))
-			{
-				pitch = AngleNorm(view_as<float>(h.Get(ia, REC_EYEP)));
-				yaw = AngleNorm(view_as<float>(h.Get(ia, REC_EYEY)));
-				if (cs.nBelow > 0 && cs.haveNewer && h.Get(cs.iN, REC_HASEYE) && cs.tN > cs.tB[0])
-				{
-					float f = (t - cs.tB[0]) / (cs.tN - cs.tB[0]);
-					if (f > 2.0) f = 2.0;
-					pitch += AngleDiff(AngleNorm(view_as<float>(h.Get(cs.iN, REC_EYEP))), pitch) * f;
-					yaw = AngleNorm(yaw + AngleDiff(AngleNorm(view_as<float>(h.Get(cs.iN, REC_EYEY))), yaw) * f);
-				}
-				return true;
-			}
-		}
-	}
+	// every record, like the position (the snapshots the shooter was sent are not used)
 	int a[REC_SIZE], b[REC_SIZE];
 	bool haveB;
 	float frac;
@@ -6216,8 +6186,8 @@ static const char g_sCiMode[][] = { "none", "linear between", "Hermite spline th
 // Puts a rewound player or common where the shooter's client drew it, when that is not where the
 // engine's linear interpolation between every record left it: a Hermite curve instead of a line, the
 // snapshots the client actually got, or its newest update held. Saves the engine's origin and angles
-// for UndoHold. Returns true if it moved the entity.
-bool MoveToClientPosition(int entity, float drawT)
+// for UndoHold. Returns true if it moved the entity. Not called (see Detour_Backtrack_Post_Impl).
+stock bool MoveToClientPosition(int entity, float drawT)
 {
 	if (g_bHeld[entity] || g_hHistory[entity] == null || g_iCount[entity] < 2)
 		return false;
