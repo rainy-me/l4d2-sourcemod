@@ -25,8 +25,7 @@
  *      - main sequence and cycle on the client's animation clock
  *   3. BacktrackEntity (post): after the engine wrote its own sequence and cycle, they are
  *      replaced with the client-clock ones, the client's sequence crossfade is added in free
- *      overlay slots, the entity is put where the shooter's client drew it (a Hermite curve
- *      through the states it received, see MoveToClientPosition), the move blends are rebuilt from
+ *      overlay slots, the move blends are rebuilt from
  *      the client's speed estimate, and the bone cache and bullet broad-phase bounds are refreshed.
  *   4. FinishLagCompensation: before it runs, the borrowed overlay slots are emptied (the engine
  *      puts its layers back inside it); after it, everything else the plugin changed is put back.
@@ -35,7 +34,6 @@
  *        is released; rewinds a survivor ridden by a Jockey so the Jockey, which is attached to
  *        it, moves along
  *      - CLagCompensationManager::StartLagCompensation: asks for the animation rewind for gunshots
- *      - BacktrackEntity refusals over sparse records the client interpolated across
  *
  * Windows (server.dll md5 533888fbb4e5ed534b172470613a3017) and Linux (server_srv.so md5
  * bf54b537f4707f0c602208c427ec62df, server.so md5 e962508781885d7b0d871d79e456b03d); every
@@ -79,9 +77,8 @@
 #define REC_EYEY         (REC_SEQ + 9)          // players: networked m_angEyeAngles[1]
 #define REC_HASEYE       (REC_SEQ + 10)
 #define REC_NLAYERS      (REC_SEQ + 11)         // players: overlay layers recorded (slot order)
-#define REC_AYAW         (REC_SEQ + 12)         // entity abs yaw (the sparse record bridge moves common infected with it)
-#define REC_CICOUNT      (REC_SEQ + 13)         // common infected: entries of m_clientAnimatedOverlay recorded
-#define REC_CI           (REC_SEQ + 14)         // per entry: sequence, start time, order | looping << 8
+#define REC_CICOUNT      (REC_SEQ + 12)         // common infected: entries of m_clientAnimatedOverlay recorded
+#define REC_CI           (REC_SEQ + 13)         // per entry: sequence, start time, order | looping << 8
 #define REC_CISTRIDE     3
 #define MAX_CI_LAYERS    6                      // DT_Infected sends at most 6
 #define REC_TICK         (REC_CI + MAX_CI_LAYERS * REC_CISTRIDE)   // server tick the record was made in
@@ -207,7 +204,7 @@ int   g_iLastParity[MAX_ENTS];
 
 // Member offsets, resolved once (inherited members have the same offset in every class), and a
 // per-entity cache so the per-tick recording does no name lookups.
-int g_iOffModelIndex = -1, g_iOffAbsOrigin = -1, g_iOffAbsRotation = -1, g_iOffSequence = -1, g_iOffCycle = -1, g_iOffRate = -1,
+int g_iOffModelIndex = -1, g_iOffAbsOrigin = -1, g_iOffSequence = -1, g_iOffCycle = -1, g_iOffRate = -1,
 	g_iOffEffects = -1, g_iOffAbsVelocity = -1, g_iOffNoInterpParity = -1;
 // CTerrorPlayer::m_mainSequenceStartTime: when the server last restarted a player's main sequence.
 // The client restarts its own main sequence at cycle 0 when this changes (0x1027e760 -> 0x10145f10).
@@ -284,8 +281,7 @@ float g_fOvStart[MAX_ENTS * MAX_CI_LAYERS];   // entity * MAX_CI_LAYERS + slot
 int   g_iInfCountTick[MAXPLAYERS + 1];
 int   g_iInfCount[MAXPLAYERS + 1];
 ConVar g_cvZSpeed;
-bool  g_bInWindow[MAX_ENTS];                     // this rewind is inside a player's interpolation reset window
-int   g_iStatClientPos, g_iStatMoveBlend, g_iStatCommonMove, g_iStatSpawnTurn;
+int   g_iStatMoveBlend, g_iStatCommonMove, g_iStatSpawnTurn;
 bool  g_bEyeLocked;     // ApplyEyeDriven set the feet yaw from an eye lock
 float g_fResetSim[MAXPLAYERS + 1];   // sim time of the player's newest REC_RESET record, -1 = none
 int   g_iPlTxHooked[MAXPLAYERS + 1];             // userid the transmit hook was added for
@@ -392,9 +388,6 @@ float g_fTick = 0.0333333;           // server tick interval (constant while the
 // spawned Jockey, at lerp 20 ms and at about 100 ms alike, which is 0.27 - 0.28 s of drawn time
 // after the spawn record.
 #define RESET_WINDOW_TIME 0.275
-// record gaps over 64 units are bridged only when every gap is at most this fast (units/s); faster
-// is a real teleport
-#define SPARSE_MAX_SPEED 1000.0
 
 Handle g_hInvalidateBoneCache;
 Handle g_hMarkBoundsDirty;            // CCollisionProperty::MarkSurroundingBoundsDirty, optional
@@ -472,11 +465,8 @@ int g_iStatRecords, g_iStatBacktracks, g_iStatApplied, g_iStatNoHistory, g_iStat
 //                ridden survivor is compensated instead, which carries the Jockey with it.
 //   animrewind:  FireTerrorBullets starts lag compensation along a ray from the world origin with
 //                range 0, so BacktrackEntity skips the sequence / cycle / layer rewind for gunshots.
-//   sparse:      BacktrackEntity refuses entities whose records are more than 64 units apart.
 #define CLIENT_PLAYER_VIEW_Z 62.0           // CTerrorGameRules view vectors m_vView: the view offset C_TerrorPlayer gives other players
 bool  g_bHaveWants, g_bHaveStart;
-Handle g_hSetAbsOrigin, g_hSetAbsAngles;   // optional: the sparse record bridge and the common hold
-bool  g_bCanMove;                          // both of them were found
 #define CMD_COMMAND_NUMBER 4                // CUserCmd (vtable first)
 #define CMD_BUTTONS        36
 #define LAGCOMP_HITBOXES          1
@@ -492,23 +482,7 @@ int  g_iPatchedShooter, g_iPatchedTick;     // whose command and when (the point
 // Charger): their bone cache is flushed after the rewind and again after FinishLagCompensation
 int  g_iFollowers[MAXPLAYERS + 1];
 int  g_iFollowerCount;
-// sparse record bridge: present origin / angles to put back
-bool  g_bSparseMoved[MAX_ENTS];
-float g_fSparseOrg[MAX_ENTS * 3];            // entity * 3 + axis, like the other per-entity vectors
-float g_fSparseAng[MAX_ENTS * 3];
-float g_fSparseTo[MAX_ENTS * 3];             // where it was moved to
-// CBaseEntity::SetAbsOrigin / SetAbsAngles set m_flSimulationTime to the current time whenever they
-// change something (server 0x5fc85c). The plugin's own moves must not leave that behind: the client
-// would take it as a new position sample, stamped now, of a common that last moved on its previous
-// NextBot update, and draw the common stopping there and catching up (a jitter on every shot).
-float g_fSparseSim[MAX_ENTS];
-float g_fHeldSim[MAX_ENTS];
-// common hold: the engine's rewound origin / angles of a common held at the client's newest update
-bool  g_bHeld[MAX_ENTS];
-float g_fHeldEngOrg[MAX_ENTS * 3];
-float g_fHeldEngAng[MAX_ENTS * 3];
-int   g_iStatHold;
-int g_iStatSwing, g_iStatRidden, g_iStatAnimRewind, g_iStatSparse;
+int g_iStatSwing, g_iStatRidden, g_iStatAnimRewind;
 
 // A gunshot's lag compensation pass: the shooter's aim ray. Entities away from it are left to the
 // engine's own rewind (see NearAimRay).
@@ -675,12 +649,6 @@ void SetupHooks()
 		g_bHaveStart = true;
 	else
 		LogError("CLagCompensationManager::StartLagCompensation not found: the animation rewind for gunshots is off.");
-
-	g_hSetAbsOrigin = PrepEntityCall(gd, "CBaseEntity::SetAbsOrigin", SDKType_Vector, SDKPass_ByRef);
-	g_hSetAbsAngles = PrepEntityCall(gd, "CBaseEntity::SetAbsAngles", SDKType_QAngle, SDKPass_ByRef);
-	g_bCanMove = g_hSetAbsOrigin != null && g_hSetAbsAngles != null;
-	if (!g_bCanMove)
-		LogError("CBaseEntity::SetAbsOrigin/SetAbsAngles not found: the sparse record bridge and the common hold are off.");
 
 	// common infected overlay list; sanity check: it follows m_clientLeanYaw on both platforms
 	g_iOffCIOverlay = gd.GetOffset("Infected::m_clientAnimatedOverlay");
@@ -1284,7 +1252,6 @@ bool ResolveOffsets(int entity)
 	g_iOffParity = FindDataMapInfo(entity, "m_nNewSequenceParity");   // optional: same-sequence restarts
 	g_iOffModelIndex = FindDataMapInfo(entity, "m_nModelIndex");
 	g_iOffAbsOrigin = FindDataMapInfo(entity, "m_vecAbsOrigin");
-	g_iOffAbsRotation = FindDataMapInfo(entity, "m_angAbsRotation");
 	g_iOffSequence = FindDataMapInfo(entity, "m_nSequence");
 	g_iOffCycle = FindDataMapInfo(entity, "m_flCycle");
 	g_iOffRate = FindDataMapInfo(entity, "m_flPlaybackRate");
@@ -1445,7 +1412,6 @@ void RecordEntity(int entity)
 	rec[REC_ORG] = GetEntData(entity, g_iOffAbsOrigin);
 	rec[REC_ORG + 1] = GetEntData(entity, g_iOffAbsOrigin + 4);
 	rec[REC_ORG + 2] = GetEntData(entity, g_iOffAbsOrigin + 8);
-	rec[REC_AYAW] = (g_iOffAbsRotation > 0) ? GetEntData(entity, g_iOffAbsRotation + 4) : 0;
 	rec[REC_TICK] = GetGameTickCount();
 	rec[REC_REAL] = real ? 1 : 0;
 	rec[REC_VEL] = GetEntData(entity, g_iOffAbsVelocity);
@@ -1661,9 +1627,6 @@ MRESReturn Detour_Backtrack_Pre_Impl(DHookReturn hReturn, DHookParam hParams)
 	g_bWroteCycle[entity] = false;
 	g_iTransCount[entity] = 0;
 	g_bTransSnap[entity] = false;
-	g_bSparseMoved[entity] = false;
-	g_bHeld[entity] = false;
-	g_bInWindow[entity] = inWindow;
 
 	if (inWindow)
 		ApplyResetWindow(entity, poses, wDisplay, wReset);
@@ -1787,8 +1750,6 @@ MRESReturn Detour_Backtrack_Post_Impl(DHookReturn hReturn, DHookParam hParams)
 	// has not moved). Its animation frame still has to be the client's.
 	bool rewound = hReturn.Value;
 	bool inPlace = false;
-	// The sparse record bridge (SparseRewind) is not called: suspected of leaving entities
-	// teleported or stuck in walls. An entity the engine refuses over a gap between its records stays at the present.
 	if (!rewound && g_bApplied[entity] && IsValidEntity(entity) && NothingToMove(entity, hParams.Get(2)))
 	{
 		rewound = true;
@@ -1820,8 +1781,6 @@ MRESReturn Detour_Backtrack_Post_Impl(DHookReturn hReturn, DHookParam hParams)
 		if (animChanged)
 			FlushBones(entity);
 	}
-
-	// MoveToClientPosition is not called: every entity is left at the engine's linear interpolation.
 
 	// common infected / witches: the client's own aim at its look-at target (from where it was
 	// rewound to) and its move blend from its velocity estimate
@@ -1910,7 +1869,6 @@ MRESReturn Detour_Finish_Pre_Impl(DHookParam hParams)
 			continue;
 		if (g_iTransCount[entity] > 0)
 			RestoreTransitionLayers(entity);
-		UndoHold(entity);
 	}
 	return MRES_Ignored;
 }
@@ -2503,112 +2461,6 @@ void ReleaseFollowers()
 	g_iFollowerCount = 0;
 }
 
-// Sparse records. BacktrackEntity walks the records from the newest one back and refuses (leaves
-// the entity at the present) when one lies more than 64 units (2D) from the one after it, or the
-// newest one from the present origin. Records are only made when the simulation time moves, so a
-// common infected whose NextBot updates are late, or a player whose commands arrive in a burst, leaves
-// such a gap without teleporting; the client interpolates across it. When every gap between the
-// newest record and the target time is no faster than SPARSE_MAX_SPEED, the entity has the same
-// model throughout, no interpolation reset in between and no parent, it is moved to its recorded
-// position (common infected and witches: also yaw) at the target time. Players keep their present
-// bounds; their body yaw is set by the rewind already. RestoreEntity puts it back.
-stock bool SparseRewind(int entity, float target)
-{
-	ArrayList h = g_hHistory[entity];
-	if (g_bSparseMoved[entity] || h == null || g_iCount[entity] < 2 || g_iHistRef[entity] != EntIndexToEntRef(entity))
-		return false;
-	bool player = entity <= MaxClients;
-	if (player ? !(IsClientInGame(entity) && IsPlayerAlive(entity)) : GetEntProp(entity, Prop_Data, "m_lifeState") != 0)
-		return false;
-	if (GetEntPropEnt(entity, Prop_Data, "m_hMoveParent") != -1)
-		return false;
-
-	// no parent, so the local origin / angles are the absolute ones and always current
-	float now[3];
-	GetEntPropVector(entity, Prop_Data, "m_vecOrigin", now);
-	int size = g_iRingSize, count = g_iCount[entity];
-	int idx = g_iHead[entity];
-	float dx = now[0] - view_as<float>(h.Get(idx, REC_ORG)), dy = now[1] - view_as<float>(h.Get(idx, REC_ORG + 1));
-	if (dx * dx + dy * dy > 4096.0)
-		return false;   // it moved without a record: a real jump
-
-	int model = h.Get(idx, REC_MODEL);
-	bool gap = false;
-	float fastest = 0.0;
-	for (int n = 1; n < count; n++)
-	{
-		// the engine stops at the first record at or before the target time
-		if (view_as<float>(h.Get(idx, REC_SIM)) <= target + 0.0001)
-			break;
-		int older = (idx - 1 + size) % size;
-		if (h.Get(older, REC_MODEL) != model || (player && h.Get(idx, REC_RESET) != 0))
-			return false;
-		float simNew = h.Get(idx, REC_SIM), simOld = h.Get(older, REC_SIM);
-		dx = view_as<float>(h.Get(idx, REC_ORG)) - view_as<float>(h.Get(older, REC_ORG));
-		dy = view_as<float>(h.Get(idx, REC_ORG + 1)) - view_as<float>(h.Get(older, REC_ORG + 1));
-		float d2 = dx * dx + dy * dy;
-		if (d2 > 4096.0)
-		{
-			float dt = simNew - simOld;
-			if (dt <= 0.0)
-				return false;
-			float speed = SquareRoot(d2) / dt;
-			if (speed > SPARSE_MAX_SPEED)
-				return false;
-			if (speed > fastest)
-				fastest = speed;
-			gap = true;
-		}
-		idx = older;
-	}
-	if (!gap)
-		return false;
-
-	int a[REC_SIZE], b[REC_SIZE];
-	bool haveB;
-	float frac;
-	if (!FindRecordPair(entity, target, a, b, haveB, frac))
-		return false;
-	// the client holds its newest update when it draws past it
-	if (!player && haveB && view_as<float>(b[REC_SIM]) > ClientNewestUpdate(entity, target))
-		haveB = false;
-	float org[3], ang[3], newAng[3];
-	for (int i = 0; i < 3; i++)
-	{
-		float oa = view_as<float>(a[REC_ORG + i]);
-		org[i] = haveB ? oa + (view_as<float>(b[REC_ORG + i]) - oa) * frac : oa;
-	}
-	GetEntPropVector(entity, Prop_Data, "m_angRotation", ang);
-	newAng = ang;
-	if (!player && g_iOffAbsRotation > 0)
-	{
-		float ya = view_as<float>(a[REC_AYAW]);
-		newAng[1] = haveB ? ya + AngleDiff(view_as<float>(b[REC_AYAW]), ya) * frac : ya;
-	}
-
-	for (int i = 0; i < 3; i++)
-	{
-		g_fSparseOrg[entity * 3 + i] = now[i];
-		g_fSparseAng[entity * 3 + i] = ang[i];
-		g_fSparseTo[entity * 3 + i] = org[i];
-	}
-	g_bSparseMoved[entity] = true;
-	g_fSparseSim[entity] = GetEntDataFloat(entity, g_iOffSimTime);
-	SDKCall(g_hSetAbsOrigin, entity, org);
-	if (!player)
-		SDKCall(g_hSetAbsAngles, entity, newAng);
-	FlushBones(entity);
-	g_iStatSparse++;
-	if (g_iDebug > 0)
-	{
-		float d[3];
-		SubtractVectors(org, now, d);
-		Dbg(entity, "[posesync] ent %d: the engine refused (records more than 64 units apart, at most %.0f units/s); moved it to the recorded position at %.3f, %.1f units from the present",
-			entity, fastest, target, GetVectorLength(d));
-	}
-	return true;
-}
-
 // Per frame: flush debug lines of a rewind outside a player command, end a profile run, send queued
 // hitbox beams, run the trace command, and make sure nothing is left rewound.
 public void OnGameFrame()
@@ -2662,29 +2514,6 @@ void RestoreEntity(int entity)
 		ClearRewindState(entity);
 		return;
 	}
-	UndoHold(entity);
-	if (g_bSparseMoved[entity])
-	{
-		// like the engine: present + whatever moved it while it was rewound
-		g_bSparseMoved[entity] = false;
-		float cur[3], org[3];
-		GetEntPropVector(entity, Prop_Data, "m_vecOrigin", cur);
-		for (int i = 0; i < 3; i++)
-			org[i] = g_fSparseOrg[entity * 3 + i] + cur[i] - g_fSparseTo[entity * 3 + i];
-		SDKCall(g_hSetAbsOrigin, entity, org);
-		if (entity > MaxClients)
-		{
-			float ang[3];
-			for (int i = 0; i < 3; i++)
-				ang[i] = g_fSparseAng[entity * 3 + i];
-			SDKCall(g_hSetAbsAngles, entity, ang);
-		}
-		// the engine refused this entity, so FinishLagCompensation does not put its simulation time
-		// back; unless the game moved it meanwhile (then the new time is real), the plugin does
-		if (FloatAbs(cur[0] - g_fSparseTo[entity * 3 + 0]) < 0.01 && FloatAbs(cur[1] - g_fSparseTo[entity * 3 + 1]) < 0.01
-			&& FloatAbs(cur[2] - g_fSparseTo[entity * 3 + 2]) < 0.01)
-			SetEntDataFloat(entity, g_iOffSimTime, g_fSparseSim[entity], true);
-	}
 	// overlay slots: see RestoreTransitionLayers (only slots that still hold the plugin's values)
 	RestoreTransitionLayers(entity);
 	// a model set during the pass (another plugin's hurt / death hook): the saved pose parameters,
@@ -2737,8 +2566,6 @@ void ClearRewindState(int entity)
 	g_bWroteCycle[entity] = false;
 	g_bClockMain[entity] = false;
 	g_bAnimTarget[entity] = false;
-	g_bSparseMoved[entity] = false;
-	g_bHeld[entity] = false;
 }
 
 // The plugin's writes of the main sequence and cycle during a rewind (see RestoreEntity).
@@ -3287,12 +3114,12 @@ Action Cmd_Status(int client, int args)
 		g_bEnabled, g_iTargets, g_iRingSize, g_iRingSize * g_fTick);
 	ReplyToCommand(client, "[posesync] entities with history: %d | records stored: %d | backtracks seen: %d | pose rewinds: %d | no history: %d | engine rejected: %d",
 		tracked, g_iStatRecords, g_iStatBacktracks, g_iStatApplied, g_iStatNoHistory, g_iStatEngineRejected);
-	ReplyToCommand(client, "[posesync] sequence changes of standing common infected recorded without a new simulation time: %d | moved to where the client drew them: %d (held at the newest update: %d)%s",
-		g_iStatIdleSeq, g_iStatClientPos, g_iStatHold, g_bCanMove ? "" : " (no gamedata)");
+	ReplyToCommand(client, "[posesync] sequence changes of standing common infected recorded without a new simulation time: %d",
+		g_iStatIdleSeq);
 	ReplyToCommand(client, "[posesync] move blends from the client's velocity estimate: players %d, common infected %d | feet and aim yaw turned like the client after a spawn: %d", g_iStatMoveBlend, g_iStatCommonMove, g_iStatSpawnTurn);
-	ReplyToCommand(client, "[posesync] entities kept compensated during a swing: %d%s | ridden survivors rewound: %d%s | gunshots with the animation rewind: %d%s (entities away from the aim ray left to the engine: %d) | gaps bridged: %d%s",
+	ReplyToCommand(client, "[posesync] entities kept compensated during a swing: %d%s | ridden survivors rewound: %d%s | gunshots with the animation rewind: %d%s (entities away from the aim ray left to the engine: %d)",
 		g_iStatSwing, g_bHaveWants ? "" : " (no gamedata)", g_iStatRidden, g_bHaveWants ? "" : " (no gamedata)",
-		g_iStatAnimRewind, g_bHaveStart ? "" : " (no gamedata)", g_iStatOffRay, g_iStatSparse, g_bCanMove ? "" : " (no gamedata)");
+		g_iStatAnimRewind, g_bHaveStart ? "" : " (no gamedata)", g_iStatOffRay);
 	int infected = 0, live = 0;
 	float now = GetGameTime();
 	for (int i = MaxClients + 1; i < MAX_ENTS; i++)
@@ -5864,30 +5691,9 @@ stock float ClientNewestUpdate(int entity, float drawT)
 	return view_as<float>(g_hHistory[entity].Get(idx, REC_SIM));
 }
 
-// Puts back the engine's rewound origin and angles before FinishLagCompensation (it restores the
-// present plus any offset from where it left the entity).
-void UndoHold(int entity)
-{
-	if (!g_bHeld[entity])
-		return;
-	g_bHeld[entity] = false;
-	if (!IsValidEntity(entity))
-		return;
-	float org[3], ang[3];
-	for (int i = 0; i < 3; i++)
-	{
-		org[i] = g_fHeldEngOrg[entity * 3 + i];
-		ang[i] = g_fHeldEngAng[entity * 3 + i];
-	}
-	SDKCall(g_hSetAbsOrigin, entity, org);
-	SDKCall(g_hSetAbsAngles, entity, ang);
-	// as the engine left it (its FinishLagCompensation then puts the present one back)
-	SetEntDataFloat(entity, g_iOffSimTime, g_fHeldSim[entity], true);
-}
-
 // ---------------------------------------------------------------------------
 // Debug: where the shooter's client drew a common compared with the engine's interpolated position
-// (see MoveToClientPosition).
+// (the entity stays at the engine's).
 // ---------------------------------------------------------------------------
 void DebugCommonExtrapolation(int entity, float target, float engineTarget)
 {
@@ -5915,8 +5721,8 @@ void DebugCommonExtrapolation(int entity, float target, float engineTarget)
 		engine[i] = haveB ? oa + (view_as<float>(b[REC_ORG + i]) - oa) * f : oa;
 		held[i] = view_as<float>(n[REC_ORG + i]);
 	}
-	Dbg(entity, "[posesync] ent %d (common): draw time %.3f is %.0f ms past the newest update the client has (%.3f); the client holds it there, %.1f units from the engine's interpolated position%s",
-		entity, target, (target - sn) * 1000.0, sn, GetVectorDistance(held, engine), g_bCanMove ? " (moved there)" : "");
+	Dbg(entity, "[posesync] ent %d (common): draw time %.3f is %.0f ms past the newest update the client has (%.3f); the client holds it there, %.1f units from the engine's interpolated position",
+		entity, target, (target - sn) * 1000.0, sn, GetVectorDistance(held, engine));
 }
 
 // ---------------------------------------------------------------------------
@@ -6182,66 +5988,6 @@ bool ClientVelocity(int entity, float drawT, float vel[3], int &mode)
 }
 
 static const char g_sCiMode[][] = { "none", "linear between", "Hermite spline through", "held at", "drawn at" };
-
-// Puts a rewound player or common where the shooter's client drew it, when that is not where the
-// engine's linear interpolation between every record left it: a Hermite curve instead of a line, the
-// snapshots the client actually got, or its newest update held. Saves the engine's origin and angles
-// for UndoHold. Returns true if it moved the entity. Not called (see Detour_Backtrack_Post_Impl).
-stock bool MoveToClientPosition(int entity, float drawT)
-{
-	if (g_bHeld[entity] || g_hHistory[entity] == null || g_iCount[entity] < 2)
-		return false;
-	if (GetEntPropEnt(entity, Prop_Data, "m_hMoveParent") != -1)
-		return false;
-	CSamples cs;
-	float clock = SampleClock(entity, drawT);
-	if (!BuildClientSamples(entity, g_iShooter, clock, drawT, cs))
-		return false;
-	float org[3], vel[3], frac;
-	int mode = ClientInterp(cs, drawT, org, vel, frac);
-	if (mode == CI_NONE)
-		return false;
-
-	float cur[3], ang[3], newAng[3];
-	GetEntPropVector(entity, Prop_Data, "m_vecAbsOrigin", cur);
-	GetEntPropVector(entity, Prop_Data, "m_angAbsRotation", ang);
-	newAng = ang;
-	// a common's facing: the engine's interpolation matches the client's, except at a held sample
-	if (entity > MaxClients && g_iOffAbsRotation > 0 && (mode == CI_HOLD || mode == CI_OLDEST))
-		newAng[1] = view_as<float>(g_hHistory[entity].Get(mode == CI_HOLD ? cs.iB[0] : cs.iN, REC_AYAW));
-	float d[3];
-	SubtractVectors(org, cur, d);
-	float dist = GetVectorLength(d);
-	if (dist < 0.05 && FloatAbs(AngleDiff(newAng[1], ang[1])) < 0.01)
-		return false;
-	if (dist > 64.0)
-		return false;       // not a gap between two samples (a teleport): leave the engine's result
-
-	for (int i = 0; i < 3; i++)
-	{
-		g_fHeldEngOrg[entity * 3 + i] = cur[i];
-		g_fHeldEngAng[entity * 3 + i] = ang[i];
-	}
-	g_bHeld[entity] = true;
-	g_fHeldSim[entity] = GetEntDataFloat(entity, g_iOffSimTime);
-	SDKCall(g_hSetAbsOrigin, entity, org);
-	if (newAng[1] != ang[1])
-		SDKCall(g_hSetAbsAngles, entity, newAng);
-	g_iStatClientPos++;
-	if (mode == CI_HOLD)
-		g_iStatHold++;
-	if (g_iDebug > 0)
-	{
-		char from[96];
-		if (mode == CI_HOLD || mode == CI_OLDEST)
-			FormatEx(from, sizeof(from), "%s its sample of %.3f", g_sCiMode[mode], mode == CI_HOLD ? cs.tB[0] : cs.tN);
-		else
-			FormatEx(from, sizeof(from), "%s its samples of %.3f and %.3f (%.2f)", g_sCiMode[mode], cs.tB[0], cs.tN, frac);
-		Dbg(entity, "[posesync] ent %d position: your client draws it at %.3f %s%s: moved %.2f units from the engine's linear interpolation (yaw %.1f -> %.1f)",
-			entity, drawT, from, cs.tracked ? ", from the snapshots you were sent" : "", dist, ang[1], newAng[1]);
-	}
-	return true;
-}
 
 // ---------------------------------------------------------------------------
 // Players: move blend and the Hunter's pounce blend from the client's velocity estimate
