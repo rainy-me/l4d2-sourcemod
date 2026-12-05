@@ -3,13 +3,14 @@
 
 #include <sourcemod>
 #include <left4dhooks>
+#include <hxlib>
 #include <multicolors>
 
 #define ADMINS_FILE "ems/admin system/admins.txt"
 #define MIN_LEVEL   2
 #define MAX_LEVEL   28
 #define SI_COUNT    6
-#define SLOT_MARGIN 4
+#define SLOT_MARGIN 5
 
 enum
 {
@@ -222,6 +223,12 @@ public void L4D_OnFirstSurvivorLeftSafeArea_Post(int client)
 void Timer_PrintActivation(Handle timer)
 {
     PrintActivation();
+}
+
+// 빈 슬롯이 없으면 유휴 봇을 만들지 못해 캐릭터가 사라진다
+public Action OnGoAwayFromKeyboard(int client)
+{
+    return GetClientCount(false) < MaxClients ? Plugin_Continue : Plugin_Handled;
 }
 
 Action Cmd_Hard(int client, int args)
