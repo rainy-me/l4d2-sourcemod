@@ -392,6 +392,8 @@ void PrintInfo()
     }
 
     PrintActivation();
+    if (MaxClients < g_iLevel + SLOT_MARGIN)
+        CPrintToChatAll("%t", "Player Slots Warning", MaxClients, g_iLevel + SLOT_MARGIN);
     if (HasCustomLimits())
         PrintLimits();
 }
@@ -417,9 +419,6 @@ void PrintActivation()
 
         CPrintToChat(i, "%t", "Activation", g_sGameMode, g_iLevel, limits, respawn);
     }
-
-    if (MaxClients < g_iLevel + SLOT_MARGIN)
-        CPrintToChatAll("%t", "Player Slots Warning", MaxClients, g_iLevel + SLOT_MARGIN);
 }
 
 void PrintLimits()
