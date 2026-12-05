@@ -33,7 +33,7 @@ public Plugin myinfo =
     name        = "L4D2 Hard X System",
     author      = "Rainy",
     description = "특수 감염자의 수와 리스폰 간격을 레벨로 조절합니다.",
-    version     = "1.1.0",
+    version     = "1.1.1",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_hard_x_system"
 };
 
@@ -115,25 +115,40 @@ void ResetLimits()
         g_iLimits[i] = -1;
 }
 
+public Action L4D_OnGetScriptValueInt(const char[] key, int &retVal)
+{
+    return OverrideScriptValue(key, retVal, false);
+}
+
+public Action L4D_OnGetScriptValueFloat(const char[] key, float &retVal)
+{
+    return OverrideScriptValue(key, retVal, true);
+}
+
 // 디렉터는 일반 coop에서도 cm_ 키를 먼저 묻고, 값이 -1이면 cm_ 없는 키로 넘어간다.
 // 맵 스크립트의 종류별 Limit이 cm_BaseSpecialLimit을 덮어쓰는 버그 때문에 종류별 Limit도 함께 응답한다.
 // https://github.com/Tsuey/L4D2-Community-Update/issues/317
-public Action L4D_OnGetScriptValueInt(const char[] key, int &retVal)
+Action OverrideScriptValue(const char[] key, any &retVal, bool isFloat)
 {
     if (g_iLevel == 0 || !g_bAllowed)
         return Plugin_Continue;
 
+    int value;
     if (StrEqual(key, "ActiveChallenge"))
     {
-        retVal = 1;
+        value = 1;
     }
     else if (StrEqual(key, "cm_MaxSpecials") || StrEqual(key, "DominatorLimit"))
     {
-        retVal = g_iLevel;
+        value = g_iLevel;
     }
     else if (StrEqual(key, "cm_BaseSpecialLimit"))
     {
-        retVal = GetBaseLimit();
+        value = GetBaseLimit();
+    }
+    else if (StrEqual(key, "cm_SpecialRespawnInterval"))
+    {
+        value = GetRespawnInterval();
     }
     else
     {
@@ -141,17 +156,13 @@ public Action L4D_OnGetScriptValueInt(const char[] key, int &retVal)
         if (index == -1)
             return Plugin_Continue;
 
-        retVal = GetLimit(index);
+        value = GetLimit(index);
     }
-    return Plugin_Handled;
-}
 
-public Action L4D_OnGetScriptValueFloat(const char[] key, float &retVal)
-{
-    if (g_iLevel == 0 || !g_bAllowed || !StrEqual(key, "cm_SpecialRespawnInterval"))
-        return Plugin_Continue;
-
-    retVal = float(GetRespawnInterval());
+    if (isFloat)
+        retVal = float(value);
+    else
+        retVal = value;
     return Plugin_Handled;
 }
 
