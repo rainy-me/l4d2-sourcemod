@@ -9,7 +9,7 @@
 #define MIN_LEVEL   2
 #define MAX_LEVEL   28
 #define SI_COUNT    6
-#define SLOT_MARGIN 5
+#define SLOT_MARGIN 4
 
 enum
 {
