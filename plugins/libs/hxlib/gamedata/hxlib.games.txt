@@ -438,7 +438,7 @@
 			{
 				"signature"	"CTerrorPlayer::GoAwayFromKeyboard"
 				"callconv"	"thiscall"
-				"return"	"void"
+				"return"	"bool"
 				"this"		"entity"
 			}
 

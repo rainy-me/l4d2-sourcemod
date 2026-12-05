@@ -888,7 +888,7 @@ void InitDetours()
 	static bool g_bHandled_GoAwayFromKeyboard;
 	bool		g_bBlockUM_GoAwayFromKeyboard;
 
-	MRESReturn Detour_GoAwayFromKeyboard_Pre(int pThis)
+	MRESReturn Detour_GoAwayFromKeyboard_Pre(int pThis, DHookReturn hReturn)
 	{
 		Call_StartForward(g_forward[Forward_OnGoAwayFromKeyboard].handle);
 		Call_PushCell(pThis);
@@ -898,13 +898,14 @@ void InitDetours()
 		if (result == Plugin_Handled)
 		{
 			g_bHandled_GoAwayFromKeyboard = true;
+			hReturn.Value = false;
 			return MRES_Supercede;
 		}
 
 		return MRES_Ignored;
 	}
 
-	MRESReturn Detour_GoAwayFromKeyboard_Post(int pThis)
+	MRESReturn Detour_GoAwayFromKeyboard_Post(int pThis, DHookReturn hReturn)
 	{
 		if (!g_bHandled_GoAwayFromKeyboard && !g_bBlockUM_GoAwayFromKeyboard)
 		{
