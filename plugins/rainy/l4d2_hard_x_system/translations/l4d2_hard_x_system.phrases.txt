@@ -32,12 +32,6 @@
         "en"    "{green}OFF{default}. Custom settings reset."
         "ko"    "{green}꺼짐{default}. 커스텀 설정을 초기화했습니다."
     }
-    "Max Level Warning"
-    {
-        "#format"   "{1:d}"
-        "en"        "{green}Warning:{default} level {lightgreen}{1}{default} has critical engine bugs."
-        "ko"        "{green}경고:{default} 레벨 {lightgreen}{1}{default}에는 치명적인 엔진 버그가 있습니다."
-    }
     "Activation"
     {
         "#format"   "{1:s},{2:d},{3:s},{4:s}"

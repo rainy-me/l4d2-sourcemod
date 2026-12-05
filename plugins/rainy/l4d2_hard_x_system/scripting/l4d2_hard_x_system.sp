@@ -307,8 +307,6 @@ void OnHardCommand(int client, int args)
     else
     {
         PrintInfo();
-        if (level == MAX_LEVEL)
-            CPrintToChatAll("%t", "Max Level Warning", level);
     }
     SaveSettings();
 }
