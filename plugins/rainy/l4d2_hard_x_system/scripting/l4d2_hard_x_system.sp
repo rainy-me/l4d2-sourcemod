@@ -9,6 +9,7 @@
 #define MIN_LEVEL   2
 #define MAX_LEVEL   28
 #define SI_COUNT    6
+#define SLOT_MARGIN 5
 
 enum
 {
@@ -416,6 +417,9 @@ void PrintActivation()
 
         CPrintToChat(i, "%t", "Activation", g_sGameMode, g_iLevel, limits, respawn);
     }
+
+    if (MaxClients < g_iLevel + SLOT_MARGIN)
+        CPrintToChatAll("%t", "Player Slots Warning", MaxClients, g_iLevel, g_iLevel + SLOT_MARGIN);
 }
 
 void PrintLimits()

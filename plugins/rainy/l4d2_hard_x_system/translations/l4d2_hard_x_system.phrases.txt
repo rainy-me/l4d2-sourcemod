@@ -61,6 +61,12 @@
         "en"        "{green}Warning:{default} only {lightgreen}{1}{default} of {lightgreen}{2}{default} special infected slots can be filled."
         "ko"        "{green}경고:{default} 특수 감염자 자리 {lightgreen}{2}{default}개 중 {lightgreen}{1}{default}개만 채워집니다."
     }
+    "Player Slots Warning"
+    {
+        "#format"   "{1:d},{2:d},{3:d}"
+        "en"        "{green}Warning:{default} only {lightgreen}{1}{default} player slots, but level {lightgreen}{2}{default} needs {lightgreen}{3}{default} (L4DToolZ required)."
+        "ko"        "{green}경고:{default} 플레이어 슬롯이 {lightgreen}{1}{default}개뿐인데 레벨 {lightgreen}{2}{default}에는 {lightgreen}{3}{default}개가 필요합니다 (L4DToolZ 필요)."
+    }
     "Respawn Interval"
     {
         "#format"   "{1:d}"
