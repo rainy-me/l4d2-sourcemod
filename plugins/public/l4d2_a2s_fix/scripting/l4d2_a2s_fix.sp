@@ -1,54 +1,56 @@
+#pragma semicolon 1
+#pragma newdecls required
+#pragma tabsize 4
+
 #include <sourcemod>
 
-public Plugin myinfo = {
+public Plugin myinfo =
+{
 	name = "[L4D2] a2s fix",
-	author = "lakwsh",
-	version = "1.0.2"
+	author = "lakwsh, xiaolinRM",
+	description = "Fixes an issue where players who have not passed Steam validation are missing from A2S information.",
+	version = "1.1.0",
+	url = "https://github.com/lakwsh/l4d2_vomit_fix"
 }
 
-Address g_pPatch;
-bool g_bWin;
-int g_iOrig[2];
+bool g_bEnabled;
+Address g_iAddr;
+any g_iValue;
 
-public void Patch(Address ptr, bool isWin)
-{
-	g_bWin = isWin;
-	if(isWin) {
-		g_iOrig[0] = LoadFromAddress(ptr, NumberType_Int16);
-		int op = g_iOrig[0] & 0xFF;
-		if(op != 0x74 && op != 0x90) SetFailState("'a2s_fix_w' offset broken."); // jz short, or already patched
-		g_pPatch = ptr;
-		StoreToAddress(ptr, 0x9090, NumberType_Int16, true);
-		return;
-	}
-	g_pPatch = view_as<Address>(view_as<int>(ptr)+9);
-	g_iOrig[0] = LoadFromAddress(g_pPatch, NumberType_Int32);
-	g_iOrig[1] = LoadFromAddress(view_as<Address>(view_as<int>(ptr)+13), NumberType_Int16);
-	StoreToAddress(g_pPatch, 0x90909090, NumberType_Int32, true);
-	StoreToAddress(view_as<Address>(view_as<int>(ptr)+13), 0x9090, NumberType_Int16);
-}
-
-// restore, otherwise the linux signature no longer matches on reload
-public void OnPluginEnd()
-{
-	if(!g_pPatch) return;
-	if(g_bWin) {
-		StoreToAddress(g_pPatch, g_iOrig[0], NumberType_Int16, true);
-		return;
-	}
-	StoreToAddress(g_pPatch, g_iOrig[0], NumberType_Int32, true);
-	StoreToAddress(view_as<Address>(view_as<int>(g_pPatch)+4), g_iOrig[1], NumberType_Int16);
-}
+ConVar sv_enableoldqueries;
 
 public void OnPluginStart()
 {
-	FindConVar("sv_enableoldqueries").IntValue = 1;
 	GameData hGameData = new GameData("l4d2_a2s_fix");
-	if(!hGameData) SetFailState("Failed to load 'l4d2_a2s_fix.txt' gamedata.");
-	Address ptr = hGameData.GetMemSig("a2s_fix");
-	bool isWin = !ptr;
-	if(isWin) ptr = hGameData.GetAddress("a2s_fix_w");
-	if(!ptr) SetFailState("'a2s_fix' Signature broken.");
-	Patch(ptr, isWin);
-	CloseHandle(hGameData);
+	if (!hGameData) SetFailState("Failed to load 'l4d2_a2s_fix.txt' gamedata.");
+
+	g_iAddr = hGameData.GetMemSig("a2s_fix");
+	if (!g_iAddr) SetFailState("Failed to load 'a2s_fix' signature.");
+	g_iValue = LoadFromAddress(g_iAddr, NumberType_Int16);
+	switch (hGameData.GetOffset("type"))
+	{
+		case -1: SetFailState("Failed to load 'type' offset.");
+		case 0: StoreToAddress(g_iAddr, 0x9090, NumberType_Int16);
+		case 1: StoreToAddress(g_iAddr, 0xEB, NumberType_Int8);
+		case 2: StoreToAddress(g_iAddr, 0x04EB, NumberType_Int16);
+		case 3: StoreToAddress(g_iAddr, 0xE990, NumberType_Int16);
+		default: SetFailState("Invalid 'type' offset.");
+	}
+	delete hGameData;
+	g_bEnabled = true;
+
+	sv_enableoldqueries = FindConVar("sv_enableoldqueries");
+	sv_enableoldqueries.BoolValue = true;
+}
+
+public void OnPluginEnd()
+{
+	if (!g_bEnabled) return;
+	StoreToAddress(g_iAddr, g_iValue, NumberType_Int16);
+	sv_enableoldqueries.RestoreDefault();
+}
+
+public void OnConfigsExecuted()
+{
+	sv_enableoldqueries.BoolValue = true;
 }
