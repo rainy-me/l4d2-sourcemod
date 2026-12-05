@@ -123,7 +123,11 @@ public Action L4D_OnGetScriptValueInt(const char[] key, int &retVal)
     if (g_iLevel == 0 || !g_bAllowed)
         return Plugin_Continue;
 
-    if (StrEqual(key, "cm_MaxSpecials") || StrEqual(key, "DominatorLimit"))
+    if (StrEqual(key, "ActiveChallenge"))
+    {
+        retVal = 1;
+    }
+    else if (StrEqual(key, "cm_MaxSpecials") || StrEqual(key, "DominatorLimit"))
     {
         retVal = g_iLevel;
     }
