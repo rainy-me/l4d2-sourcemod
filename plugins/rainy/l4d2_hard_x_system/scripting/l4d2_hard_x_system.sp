@@ -419,7 +419,7 @@ void PrintActivation()
     }
 
     if (MaxClients < g_iLevel + SLOT_MARGIN)
-        CPrintToChatAll("%t", "Player Slots Warning", MaxClients, g_iLevel, g_iLevel + SLOT_MARGIN);
+        CPrintToChatAll("%t", "Player Slots Warning", MaxClients, g_iLevel + SLOT_MARGIN);
 }
 
 void PrintLimits()
