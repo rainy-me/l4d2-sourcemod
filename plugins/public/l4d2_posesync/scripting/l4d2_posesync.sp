@@ -509,7 +509,7 @@ public void OnPluginStart()
 
 	// on / off and debugging
 	g_cvEnable  = CreateConVar("sm_posesync_enable",  "1",  "1 = make the lag compensated hitboxes match what the shooter's client drew.", _, true, 0.0, true, 1.0);
-	g_cvTargets = CreateConVar("sm_posesync_targets", "15", "Bitmask: 1 = survivors, 2 = special infected, 4 = common infected + witch, 8 = any other lag compensated entity.", _, true, 0.0, true, 15.0);
+	g_cvTargets = CreateConVar("sm_posesync_targets", "15", "Bitmask: 1 = survivors, 2 = special infected, 4 = common infected, 8 = any other lag compensated entity. Witches are never touched.", _, true, 0.0, true, 15.0);
 	g_cvDebug   = CreateConVar("sm_posesync_debug",   "0",  "1 = per lag compensated command, print how the entity that was hit (for a gun shot that misses, the one the aim ray passed closest to; a shove, melee swing or claw that hits nothing prints nothing) was rewound, 2 = also every pose parameter that changed, 3 = also the full server animation state the hitboxes were built from.", _, true, 0.0, true, 3.0);
 
 	// hitbox drawer
