@@ -81,6 +81,19 @@ jobs:
           done
           echo "All plugins compiled successfully."
 
+      - name: Build all-in-one folder
+        working-directory: ${{ env.SRC_PLUGIN_DIR }}
+        run: |
+          dups=$(for sub in {libs,public,rainy}/*/*/; do (cd "$sub.." && find "$(basename "$sub")" -type f); done | sort | uniq -d)
+          if [ -n "$dups" ]; then
+            echo "::error::Duplicate files in all-in-one: $dups"
+            exit 1
+          fi
+          mkdir all-in-one
+          for sub in {libs,public,rainy}/*/*/; do
+            cp -r "$sub" all-in-one/
+          done
+
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
