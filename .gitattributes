@@ -1,3 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 *.cmd text eol=crlf
+
+# base 파일은 줄바꿈 변환 없이 그대로 보관
+base/** -text
