@@ -11,6 +11,7 @@
 
 #pragma semicolon 1
 #pragma newdecls required
+#pragma dynamic 131072
 
 #include <sourcemod>
 #include <left4dhooks>
@@ -18,10 +19,10 @@
 #include <gvazdas_random>
 #include <clientprefs>
 
-#undef _NATIVE_ONLY
+#define _PTG_IMPLEMENTATION
 #include <l4d_path_to_goal>
 
-#define PLUGIN_VERSION 			"1.91 2026-10-19"
+#define PLUGIN_VERSION 			"2.10 2026-12-11"
 
 public Plugin myinfo =
 {
@@ -31,6 +32,8 @@ public Plugin myinfo =
 	version = PLUGIN_VERSION,
 	url = "https://forums.alliedmods.net/showthread.php?t=352685, https://codeberg.org/gvazdas/l4d2_zombie_master"
 }
+
+bool g_bLate;
 
 // Called before OnPluginStart, in case the plugin wants to check for load failure. 
 public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max)
@@ -52,25 +55,34 @@ public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max
     MarkNativeAsOptional("L4D_NavArea_GetLadder");
     RegPluginLibrary("l4d_path_to_goal");
     CreateNative("L4D_Path_To_Goal", Native_RequestGuide);
+    g_bLate = late;
+    if (late)
+    {
+        map_started = true;
+        nav_started = true;
+        round_started = true;
+    }
 	return APLRes_Success;
 }
-
-bool g_bLate = true; // Plugin just started, might be in the middle of a map.
 
 // Called once in the entire lifetime of the plugin.
 public void OnPluginStart()
 {
+    ProcessOrder = new ArrayList();
+    
     LoadTranslations("l4d_path_to_goal.phrases");
     LoadTranslations("common.phrases");
     LoadSDK();
 
-    RegConsoleCmd("path_to_goal",       CmdRequestGuide, "Point where to go to progress in the map.");
-    RegConsoleCmd("pathtogoal",         CmdRequestGuide, "Point where to go to progress in the map.");
-    RegConsoleCmd("wheretogo",          CmdRequestGuide, "Point where to go to progress in the map.");
-    RegConsoleCmd("imlost",             CmdRequestGuide, "Point where to go to progress in the map.");
-    RegConsoleCmd("guide",              CmdRequestGuide, "Point where to go to progress in the map.");
-    RegConsoleCmd("ptg",                CmdRequestGuide, "Point where to go to progress in the map.");
+    RegConsoleCmd("path_to_goal",       CmdRequestGuide, "Draw survivor path to goal.");
+    RegConsoleCmd("pathtogoal",         CmdRequestGuide, "Draw survivor path to goal.");
+    RegConsoleCmd("wheretogo",          CmdRequestGuide, "Draw survivor path to goal.");
+    RegConsoleCmd("imlost",             CmdRequestGuide, "Draw survivor path to goal.");
+    RegConsoleCmd("guide",              CmdRequestGuide, "Draw survivor path to goal.");
+    RegConsoleCmd("ptg",                CmdRequestGuide, "Draw survivor path to goal.");
+    
     RegConsoleCmd("ptg_menu",           CmdMenu,         "Open Path To Goal menu.");
+    RegConsoleCmd("ptgmenu",            CmdMenu,         "Open Path To Goal menu.");
     
     RegAdminCmd("l4d_path_to_goal_recalculate", CmdRecalculate, ADMFLAG_ROOT,"Recalculate guide points.");
     RegAdminCmd("l4d_path_to_goal_print",       CmdPrint, ADMFLAG_ROOT,"Print g_GuideCells.");
@@ -86,45 +98,41 @@ public void OnPluginStart()
     FCVAR_NOTIFY, true, 0.0, true, 1.0);
     g_hCvarEnable.AddChangeHook(ConVarChanged_Cvars);
   	
-    g_hCvarMax = CreateConVar("l4d_path_to_goal_max", "32",
-    "Max beams per request. Increasing this can potentially cause crashes for clients.",FCVAR_NOTIFY, true, 1.0, true, 1000.0);
+    g_hCvarMax = CreateConVar("l4d_path_to_goal_max", "16",
+    "Max ptg beams per request. Lower this if your server is lagging. Do not increase past 32 unless you know what you are doing.",FCVAR_NOTIFY, true, 1.0, true, 256.0);
 
     g_hCvarSurvivors = CreateConVar("l4d_path_to_goal_survivor", "1",
-    "Allow survivors to request.",
+    "Allow survivors to request ptg.",
     FCVAR_NOTIFY, true, 0.0, true, 1.0);
 
     g_hCvarInfected = CreateConVar("l4d_path_to_goal_infected", "1",
-    "Allow infected to request.",
+    "Allow infected to request ptg.",
     FCVAR_NOTIFY, true, 0.0, true, 1.0);
 
-    g_hCvarSpec = CreateConVar("l4d_path_to_goal_spec", "1",
-    "Allow observers/spectators to request.",
+    g_hCvarSpec = CreateConVar("l4d_path_to_goal_spec", "0",
+    "Allow observers/spectators to request ptg.",
     FCVAR_NOTIFY, true, 0.0, true, 1.0);
 
-    g_hCvarAlive = CreateConVar("l4d_path_to_goal_alive", "0",
-    "Allow request based on alive state: 0=all,1=alive only,2=dead only.",
+    g_hCvarAlive = CreateConVar("l4d_path_to_goal_alive", "1",
+    "Allow ptg request based on alive state: 0=all,1=alive only,2=dead only.",
     FCVAR_NOTIFY, true, 0.0, true, 2.0);
 
     g_hCvarBudget = CreateConVar("l4d_path_to_goal_budget", "0.5",
-    "Max CPU budget (ms per frame) for escape route calculation. Larger budget makes requests available faster at the expense of server lag. 0 for infinite budget.",
+    "CPU budget in ms per GameFrame. Bigger budget draws beams faster at the expense of server lag. 0 for infinite budget.",
     FCVAR_NOTIFY, true, 0.0, true, 1000.0);
 
-    g_hCvarDetourBudget = CreateConVar("l4d_path_to_goal_detour_budget", "10.0",
-    "Max CPU budget (ms) for detour beams. 0 for infinite budget.",
-    FCVAR_NOTIFY, true, 0.0, true, 100.0);
-
     g_hCvarFinale = CreateConVar("l4d_path_to_goal_finale", "1",
-    "On Finale maps, connect to rescue vehicle... 0: ALWAYS, 1: FINALE STARTED, 2: RESCUE ARRIVED, 3: NEVER",
+    "On Finale maps, connect ptg to rescue vehicle... 0: ALWAYS, 1: FINALE STARTED, 2: RESCUE ARRIVED, 3: NEVER",
     FCVAR_NOTIFY, true, 0.0, true, 3.0);
     g_hCvarFinale.AddChangeHook(ConVarFinaleSetting);
 
     g_hCvarFinaleAuto = CreateConVar("l4d_path_to_goal_finale_auto", "0",
-    "Automatically draw beams to rescue vehicle for all clients. l4d_path_to_goal_finale must be less than 3.",
+    "Automatically draw ptg to rescue vehicle for all clients. l4d_path_to_goal_finale must be less than 3.",
     FCVAR_NOTIFY, true, 0.0, true, 1.0);
 
     g_hCvarCooldown = CreateConVar("l4d_path_to_goal_cooldown", "2.0",
-    "Cooldown in seconds between ptg calls. 0 to disable. Zombie Master ignores these.",
-    FCVAR_NOTIFY, true, 0.0, true, 10000.0);
+    "Cooldown in seconds between ptg calls. 0 for no cooldown. Zombie Master ignores cooldown.",
+    FCVAR_NOTIFY, true, 0.0, true, 1000.0);
 
   	g_hCvarMPGameMode = FindConVar("mp_gamemode");
   	g_hCvarMPGameMode.AddChangeHook(ConVarGameMode);
@@ -163,11 +171,18 @@ public void OnPluginStart()
     TempKeysEmpty[4] = ' ';
     TempKeysEmpty[5] = ' ';
     
-    TempKeysDefault = TempKeysEmpty;
+    strcopy(TempKeysDefault,sizeof(TempKeysDefault),TempKeysEmpty);
     TempKeysDefault[4] = 'd'; // delay
     TempKeysDefault[5] = 's'; // sound
 
-    g_bLate = true; // Plugin JUST started, we might be in the middle of a map.
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        ResetTempPrefs(i,_,true);
+        if (IsClientConnected(i) && AreClientCookiesCached(i))
+            OnClientCookiesCached(i);
+    }
+    
+    HookEvent("player_connect", Event_Connect, EventHookMode_Post);
 }
 
 // Called by every plugin after they have all started.
@@ -177,53 +192,45 @@ public void OnAllPluginsLoaded()
     blocked_available = GetFeatureStatus(FeatureType_Native,"L4D_NavArea_IsBlocked")==FeatureStatus_Available;
     if (!elevator_available || !blocked_available) LogMessage("Please update l4dhooks for better performance.");
     g_hCvarZM = FindConVar("zm_enable"); // check if zombie master is active
+    Check_Guidable();
     if (!g_bLate) return;
     g_bLate = false;
-    Check_Guidable();
-    if (L4D_HasMapStarted())
+    if (!L4D_HasMapStarted()) return;
+    map_started = true;
+    round_started = true;
+    nav_started = true;
+    if (!L4D_IsFinaleActive()) return;
+    // ignore "fake" VScript finales
+    int entity = FindEntityByClassname(-1, "trigger_finale");
+    finale = entity>0 && IsValidEntity(entity);
+    if (!finale) return;
+    if (g_bL4D2)
     {
-        map_started = true;
-        round_started = true;
-        nav_started = true;
-        finale = L4D_IsFinaleActive(); // Check if Finale is active
-        if (finale)
+        switch (L4D2_GetCurrentFinaleStage())
         {
-            // ignore "fake" VScript finales
-            int entity = FindEntityByClassname(-1, "trigger_finale");
-            finale = entity>0 && IsValidEntity(entity);
-        }
-
-        if (finale) // Figure out if rescue vehicle has arrived, we're in gauntlet, etc.
-        {
-            if (g_bL4D2)
+            case FINALE_GAUNTLET_1,FINALE_GAUNTLET_2,FINALE_GAUNTLET_BOSS,FINALE_GAUNTLET_BOSS_INCOMING,
+                 FINALE_GAUNTLET_HORDE, FINALE_GAUNTLET_HORDE_BONUSTIME, FINALE_GAUNTLET_START:
             {
-                switch (L4D2_GetCurrentFinaleStage())
-                {
-                    case FINALE_GAUNTLET_1,FINALE_GAUNTLET_2,FINALE_GAUNTLET_BOSS,FINALE_GAUNTLET_BOSS_INCOMING,
-                         FINALE_GAUNTLET_HORDE, FINALE_GAUNTLET_HORDE_BONUSTIME, FINALE_GAUNTLET_START:
-                    {
-                        finale_gauntlet = true;
-                    }
-                    case FINALE_GAUNTLET_ESCAPE:
-                    {
-                        finale_gauntlet = true;
-                        finale_rescue = true;
-                    }
-                    case FINALE_HORDE_ESCAPE:
-                    {
-                        finale_rescue = true;
-                    }
-                }
+                finale_gauntlet = true;
             }
-            else
+            case FINALE_GAUNTLET_ESCAPE:
             {
-                finale_rescue = true; // too much work to check for hammerids, assume the vehicle is ready
+                finale_gauntlet = true;
+                finale_rescue = true;
+            }
+            case FINALE_HORDE_ESCAPE:
+            {
+                finale_rescue = true;
             }
         }
-        #if DEBUG
-            LogMessage("Late start %d %d %d", finale, finale_gauntlet, finale_rescue);
-        #endif
     }
+    else
+    {
+        finale_rescue = true; // too much work to check for hammerids, assume the vehicle is ready
+    }
+    #if DEBUG
+        LogMessage("Late start %d %d %d", finale, finale_gauntlet, finale_rescue);
+    #endif
 }
 
 public void OnMapStart()
@@ -282,9 +289,7 @@ public void OnPluginEnd()
 public void OnConfigsExecuted()
 {
     GetCvars();
-    #if DEBUG
-    SetConVarFloat(g_hCvarDetourBudget,0.0);
-    #endif
+    Check_Guidable();
 }
 
 void OnFinaleEscapeStarted(const char[] output, int activator, int caller, float delay)
@@ -336,7 +341,6 @@ Action FinalePost(Handle timer)
 {
     if (!PTG_Allowed()) return Plugin_Stop;
     if (guide_ready && !finale_stitched && should_stitch_finale()) stitch_finale();
-    else Timer_CheckRequests(null);
     return Plugin_Stop;
 }
 
@@ -484,8 +488,16 @@ Action CmdValidate(int client, int args)
     }
     else if (IsValidClient(client))
     {
-        if (!RequestGuide(client,5.0,true)) return Plugin_Handled;
-        i = g_iStart;
+        static float origin[3];
+        static Cell c;
+        float best = -1.0;
+        GetClientAbsOrigin(client,origin);
+        for (int k = 0; k < g_GuideCells.Length; k++)
+        {
+            g_GuideCells.GetArray(k,c,sizeof(Cell));
+            float d = GetVectorDistance(origin,c.center,true);
+            if (best<0.0 || d<best) { best = d; i = k; }
+        }
     }
 
     static Cell cell, cell_before, cell_after;
@@ -552,37 +564,70 @@ public void OnClientPutInServer(int client)
 {
     if (!IsValidClient(client) || IsFakeClient(client)) return;
     beams_cooldown_reset(client,true); // reset cooldown and last request for this client
-    InitDefaultPrefs(client); // set empty cookies to default values
-    RegisterClientPrefs(client); // push parameters into RequestGuide
+    g_iMenuPage[client] = 0;
+}
+
+public void OnClientDisconnect(int client)
+{
+    ClearRequest(client);
+    g_iMenuPage[client] = 0;
+}
+
+// This fires only on first connect to server, and does not fire between map changes
+void Event_Connect(Event event, const char[] name, bool dontBroadcast)
+{
+    if (event.GetInt("bot")) return;
+    int client = event.GetInt("index")+1;
+    if (client<=0 || client>MaxClients) return;
+    ResetTempPrefs(client,_,true);
+    ClearRequest(client);
+    g_iMenuPage[client] = 0;
 }
 
 public void OnClientCookiesCached(int client)
 {
-    if (!IsValidClient(client) || IsFakeClient(client)) return;
-    InitDefaultPrefs(client); // set empty cookies to default values
-    RegisterClientPrefs(client); // push parameters into RequestGuide
+    if (!IsClientConnected(client) || IsFakeClient(client)) return;
+    SyncPrefs(client);
+    RefreshMenu(client);
 }
 
-// Set empty cookies to default values.
-stock void InitDefaultPrefs(int client)
-{    
-    #define SIZE 3
-    static char val[SIZE];
-    
-    g_cCustomKeys.Get(client,val,SIZE); 
-    if (val[0]==0) g_cCustomKeys.Set(client,TempKeysDefault);
-    
-    g_cDuration.Get(client,val,SIZE); 
-    if (val[0]==0) g_cDuration.SetFloat(client,DURATION_DEFAULT);
+// Plugin start or player_connect -> reset temporary prefs to default
+stock void ResetTempPrefs(int client, bool empty = false, bool first_join = false)
+{
+    if (client<=0 || client>MaxClients) return;
+    strcopy(g_TempPrefs[client].CustomKeys, MAXCUSTOMKEYS, empty ? TempKeysEmpty : TempKeysDefault);
+    g_TempPrefs[client].Backward = BACKWARD_DEFAULT>0;
+    g_TempPrefs[client].Duration = DURATION_DEFAULT;
+    g_TempPrefs[client].Hint =     HINT_DEFAULT>0;
+    g_TempPrefs[client].Chat =     CHAT_DEFAULT>0;
+    g_TempPrefs[client].updated =  !first_join;
+    g_TempPrefs[client].synced =   false;
+}
 
-    g_cBackward.Get(client,val,SIZE); 
-    if (val[0]==0) g_cBackward.SetInt(client,BACKWARD_DEFAULT);
-
-    g_cHint.Get(client,val,SIZE); 
-    if (val[0]==0) g_cHint.SetInt(client,HINT_DEFAULT);
-
-    g_cChat.Get(client,val,SIZE); 
-    if (val[0]==0) g_cChat.SetInt(client,CHAT_DEFAULT);
+// Reconcile differences between persistent cookie prefs and temporary client index prefs.
+stock void SyncPrefs(int client, bool force = false)
+{
+    if (!IsClientConnected(client) || IsFakeClient(client) || !AreClientCookiesCached(client) || (!force && g_TempPrefs[client].synced)) return;
+    if (g_TempPrefs[client].updated)
+    {
+        // Client index storage takes preference over cookies.
+        g_cBackward.SetInt(client,g_TempPrefs[client].Backward);
+        g_cDuration.SetFloat(client,g_TempPrefs[client].Duration);
+        g_cHint.SetInt(client,g_TempPrefs[client].Hint);
+        g_cChat.SetInt(client,g_TempPrefs[client].Chat);
+        g_cCustomKeys.Set(client,g_TempPrefs[client].CustomKeys);
+    }
+    else
+    {
+        // Cookies take preference over client index storage.        
+        g_TempPrefs[client].Backward = g_cBackward.GetInt(client,BACKWARD_DEFAULT)>0;
+        g_TempPrefs[client].Duration = g_cDuration.GetFloat(client,DURATION_DEFAULT);
+        g_TempPrefs[client].Hint =     g_cHint.GetInt(client,HINT_DEFAULT)>0;
+        g_TempPrefs[client].Chat =     g_cChat.GetInt(client,CHAT_DEFAULT)>0;
+        g_cCustomKeys.Get(client,g_TempPrefs[client].CustomKeys,MAXCUSTOMKEYS); // Empty cookies initialize to '\0' which might make strcopy do nothing.
+        if (!g_TempPrefs[client].CustomKeys[0]) strcopy(g_TempPrefs[client].CustomKeys, MAXCUSTOMKEYS, TempKeysDefault);
+    }
+    g_TempPrefs[client].synced = true;
 }
 
 float tClientRequest[MAXPLAYERS+1];
@@ -602,76 +647,97 @@ Action CmdRequestGuide(int client, int args)
     }
     if (args>0)
     {
-        ResetClientPrefs(client,true); // empty
-        TempKeys = TempKeysEmpty;
-        static char arg[16];
-        int i = 0;
-        while (i<=10)
+        ResetTempPrefs(client,true); // empty
+        UpdateClientPreferredChannel(client,GetCmdReplySource());
+        char arg[16];
+        int i = 1;
+        while (i<=args)
         {
-            if (args>i)
-            {
-                GetCmdArg(i+1,arg,sizeof(arg));
-                ProcessArgPref(client,arg,TempKeys);
-            }
-            else break;
+            GetCmdArg(i,arg,sizeof(arg));
+            TrimString(arg);
+            ProcessArgPref(client,arg);
             i += 1;
         }
-        g_cCustomKeys.Set(client,TempKeys);
+        SyncPrefs(client,true);
     }
-    RegisterClientPrefs(client);
+    RefreshMenu(client);
     RequestGuide(client,
-                 g_cDuration.GetFloat(client,DURATION_DEFAULT),
-                 g_CellRequests[client].backward,
+                 g_TempPrefs[client].Duration,
+                 g_TempPrefs[client].Backward,
                  true,
-                 g_CellRequests[client].hint);
+                 g_TempPrefs[client].Hint,
+                 true);
     return Plugin_Handled;
 }
 
 // Read client intent from command arguments.
-stock void ProcessArgPref(int client, char arg[16], char keys[MAXCUSTOMKEYS])
+stock void ProcessArgPref(int client, char arg[16])
 {
     switch (CharToLower(arg[0]))
     {
-        case 'a': // arrow. beam increases in width from start to end
+        case 'a':
         {
-            keys[3] = 'a';
+            g_TempPrefs[client].CustomKeys[3] = 'a'; // arrow. beam increases in width from start to end
             return;
         }
-        case 'b': // backward
+        case 'b':
         {
-            g_cBackward.SetInt(client,true);
+            g_TempPrefs[client].Backward = true; // backward
             return;
         }
-        case 'c': // custom
+        case 'c':
         {
-            if (g_iLaserCustom>0) keys[0] = 'c';
+            if (strncmp(arg,"ch",2,false)==0) UpdateClientPreferredChannel(client,SM_REPLY_TO_CHAT); // chat
+            else if (strncmp(arg,"co",2,false)==0) UpdateClientPreferredChannel(client,SM_REPLY_TO_CONSOLE); // console
+            else if (g_iLaserCustom>0) g_TempPrefs[client].CustomKeys[0] = 'c'; // custom
             return;
         }
-        case 'd': // delay
+        case 'd':
         {
-            keys[4] = 'd';
+            g_TempPrefs[client].CustomKeys[4] = 'd'; // delay
             return;
         }
-        case 's': // small, shake or sound
+        case 's':
         {
-            if (strncmp(arg,"small",5,false)==0)      keys[2] = 's';
-            else if (strncmp(arg,"shake",5,false)==0) keys[1] = 's';
-            else if (strncmp(arg,"sound",5,false)==0) keys[5] = 's';
+            if (strncmp(arg,"sm",2,false)==0)      g_TempPrefs[client].CustomKeys[2] = 's'; // small
+            else if (strncmp(arg,"sh",2,false)==0) g_TempPrefs[client].CustomKeys[1] = 's'; // shake
+            else if (strncmp(arg,"so",2,false)==0) g_TempPrefs[client].CustomKeys[5] = 's'; // sound
             return;
         }
-        case 'l': // large
+        case 'l':
         {
-            keys[2] = 'l';
+            g_TempPrefs[client].CustomKeys[2] = 'l'; // large
             return;
         }
-        case 'w': // wh
+        case 'w':
         {
-            if (g_iLaserWhite>0) keys[0] = 'w';
+            if (g_iLaserWhite>0) g_TempPrefs[client].CustomKeys[0] = 'w'; // wallhack
+            return;
+        }
+        case 'n':
+        {
+            if (strncmp(arg,"nod",3,false)==0)          g_TempPrefs[client].CustomKeys[4] = ' ';                  // nodelay
+            else if (strncmp(arg,"nosh",4,false)==0)    g_TempPrefs[client].CustomKeys[1] = ' ';                  // noshake
+            else if (strncmp(arg,"nos",3,false)==0)     g_TempPrefs[client].CustomKeys[5] = ' ';                  // nosound
+            else if (strncmp(arg,"noh",3,false)==0)     g_TempPrefs[client].Hint = false;                         // nohint
+            else if (strncmp(arg,"nob",3,false)==0)     g_TempPrefs[client].Backward = false;                     // nobackward
+            else if (strncmp(arg,"noc",3,false)==0)     UpdateClientPreferredChannel(client,SM_REPLY_TO_CONSOLE); // nochat
+            else if (strncmp(arg,"normal",6,false)==0)                                                            // normal
+            {
+                g_TempPrefs[client].CustomKeys[2] = ' ';                                                          // normal size
+                g_TempPrefs[client].CustomKeys[0] = ' ';                                                          // normal beam effect
+            }
+            return;
+        }
+        case 'h':
+        {
+            g_TempPrefs[client].Hint = true; // hint
             return;
         }
     }
-    float duration_new = StringToFloat(arg);
-    if (0.1 <= duration_new <= 60.0) g_cDuration.SetFloat(client,duration_new);
+    float duration_new;
+    if (StringToFloatEx(arg,duration_new) != strlen(arg)) return;
+    if (duration_new>=0.1 && duration_new<=25.0) g_TempPrefs[client].Duration = duration_new;
 }
 
 Menu menu_ptg;
@@ -686,134 +752,153 @@ Action CmdMenu(int client, int args)
         EmitSoundToClient(client,SOUND_DENY);
         return Plugin_Handled;
     }
-    if (menu_ptg==null) create_menu();
-    menu_ptg.Display(client,MENU_TIME_FOREVER);
+    ShowMenu(client,true);
     return Plugin_Handled;
 }
 
 void create_menu()
-{		
-	#if DEBUG
-        LogMessage("create_menu");
-    #endif
-	delete menu_ptg;
-    menu_ptg = new Menu(main_menu_Handler, MENU_ACTIONS_DEFAULT | MenuAction_DisplayItem);
-    SetMenuOptionFlags(menu_ptg,MENUFLAG_NO_SOUND);
-    menu_ptg.ExitButton = true;
+{
+    menu_ptg = new Menu(main_menu_Handler, MENU_ACTIONS_DEFAULT|MenuAction_DisplayItem);
+    menu_ptg.OptionFlags = MENUFLAG_NO_SOUND|MENUFLAG_BUTTON_EXIT;
     menu_ptg.SetTitle("l4d_path_to_goal");
-    menu_ptg.AddItem("a", "!ptg");
-    menu_ptg.AddItem("b", "Duration: ");
-    menu_ptg.AddItem("c", "Backward");
-    menu_ptg.AddItem("d", "Style: ");
-    menu_ptg.AddItem("e", "Delay");
-    menu_ptg.AddItem("f", "Sound");
-    menu_ptg.AddItem("g", "Size: ");
-    menu_ptg.AddItem("h", "Arrow");
-    menu_ptg.AddItem("i", "Shake");
-    menu_ptg.AddItem("j", "Hint");
-    menu_ptg.AddItem("k", "Chat");
-    menu_ptg.AddItem("l", "Reset");
+    menu_ptg.AddItem("", "!ptg");     // 0
+    menu_ptg.AddItem("", "Duration"); // 1
+    menu_ptg.AddItem("", "Backward"); // 2
+    menu_ptg.AddItem("", "Style");    // 3
+    menu_ptg.AddItem("", "Delay");    // 4
+    menu_ptg.AddItem("", "Sound");    // 5
+    menu_ptg.AddItem("", "Size");     // 6
+    menu_ptg.AddItem("", "Arrow");    // 7
+    menu_ptg.AddItem("", "Shake");    // 8
+    menu_ptg.AddItem("", "Hint");     // 9
+    menu_ptg.AddItem("", "Chat");     // 10
+    menu_ptg.AddItem("", "Reset");    // 11
 }
+
+// Open menu regardless
+void ShowMenu(int client, bool start = false)
+{
+    if (client<=0 || client>MaxClients) return;
+    if (!menu_ptg) create_menu();
+    if (start)
+    {
+        if (!menu_ptg.Display(client,MENU_TIME_FOREVER)) g_iMenuPage[client] = 0;
+        return;
+    }
+    int page = g_iMenuPage[client]>0 ? g_iMenuPage[client] : 1;
+    if (!menu_ptg.DisplayAt(client,(page-1)*menu_ptg.Pagination,MENU_TIME_FOREVER)) g_iMenuPage[client] = 0;
+}
+
+// Update menu only if it's open
+void RefreshMenu(int client)
+{
+    if (!menu_ptg || client<=0 || client>MaxClients) return;
+    if (g_iMenuPage[client]>0 && IsValidClient(client) && !IsFakeClient(client)) ShowMenu(client);
+}
+
+static char display[64];
 
 int main_menu_Handler(Menu menu, MenuAction action, int param1, int param2)
 {
-    if (!IsValidClient(param1) || IsFakeClient(param1)) return 0;
     switch(action) 
     {
+        case MenuAction_Cancel: 
+        {
+            if (0<param1<=MaxClients) g_iMenuPage[param1] = 0;
+        }
         case MenuAction_DisplayItem:
         {
-            g_cCustomKeys.Get(param1,TempKeys,MAXCUSTOMKEYS);
-            static char info[2];
-            menu.GetItem(param2, info, sizeof(info));
-            static char display[64];
-            switch (info[0])
+            if (param1<=0 || param1>MaxClients) return 0;
+            int pagination = menu.Pagination;
+            g_iMenuPage[param1] = pagination>0 ? param2/pagination+1 : 1;
+            switch (param2)
             {
-                case 'b':
+                case 1: // Duration
                 {
-                    Format(display, sizeof(display), "Duration: %.1f s", g_cDuration.GetFloat(param1,DURATION_DEFAULT)); 
+                    FormatEx(display, sizeof(display), "Duration: %.1f s", g_TempPrefs[param1].Duration);
                     return RedrawMenuItem(display);
                 }
-                case 'c':
+                case 2: // Backward
                 {
-                    Format(display, sizeof(display), "Backward %T", g_cBackward.GetInt(param1,BACKWARD_DEFAULT)==1 ? "On" : "Off", param1);
+                    FormatEx(display, sizeof(display), "Backward %T", g_TempPrefs[param1].Backward ? "On" : "Off", param1);
                     return RedrawMenuItem(display);
                 }
-                case 'd':
+                case 3: // Style
                 {
-                    switch (TempKeys[0])
+                    switch (g_TempPrefs[param1].CustomKeys[0])
                     {
-                        case 'c': display = "Custom";
-                        case 'w': display = "Wallhack";
-                        default: display = "-";
+                        case 'c': FormatEx(display, sizeof(display), "Style: Custom");
+                        case 'w': FormatEx(display, sizeof(display), "Style: Wallhack");
+                        default:  FormatEx(display, sizeof(display), "Style: Normal");
                     }
-                    Format(display, sizeof(display), "Style: %s", display);
                     return RedrawMenuItem(display);
                 }
-                case 'e':
+                case 4: // Delay
                 {
-                    Format(display, sizeof(display), "Delay %T", TempKeys[4]=='d' ? "On" : "Off", param1);
+                    FormatEx(display, sizeof(display), "Delay %T", g_TempPrefs[param1].CustomKeys[4]=='d' ? "On" : "Off", param1);
                     return RedrawMenuItem(display);
                 }
-                case 'f':
+                case 5: // Sound
                 {
-                    Format(display, sizeof(display), "Sound %T", TempKeys[5]=='s' ? "On" : "Off", param1);
+                    FormatEx(display, sizeof(display), "Sound %T", g_TempPrefs[param1].CustomKeys[5]=='s' ? "On" : "Off", param1);
                     return RedrawMenuItem(display);
                 }
-                case 'g':
+                case 6: // Size
                 {
-                    switch (TempKeys[2])
+                    switch (g_TempPrefs[param1].CustomKeys[2])
                     {
-                        case 's': display = "Small";
-                        case 'l': display = "Large";
-                        default: display = "-";
+                        case 's': FormatEx(display, sizeof(display), "Size: Small");
+                        case 'l': FormatEx(display, sizeof(display), "Size: Large");
+                        default:  FormatEx(display, sizeof(display), "Size: Normal");
                     }
-                    Format(display, sizeof(display), "Size: %s", display);
                     return RedrawMenuItem(display);
                 }
-                case 'h':
+                case 7: // Arrow
                 {
-                    Format(display, sizeof(display), "Arrow %T", TempKeys[3]=='a' ? "On" : "Off", param1);
+                    FormatEx(display, sizeof(display), "Arrow %T", g_TempPrefs[param1].CustomKeys[3]=='a' ? "On" : "Off", param1);
                     return RedrawMenuItem(display);
                 }
-                case 'i':
+                case 8: // Shake
                 {
-                    Format(display, sizeof(display), "Shake %T", TempKeys[1]=='s' ? "On" : "Off", param1);
+                    FormatEx(display, sizeof(display), "Shake %T", g_TempPrefs[param1].CustomKeys[1]=='s' ? "On" : "Off", param1);
                     return RedrawMenuItem(display);
                 }
-                case 'j':
+                case 9: // Hint
                 {
-                    Format(display, sizeof(display), "Hint %T", g_cHint.GetInt(param1,HINT_DEFAULT)==1 ? "On" : "Off", param1);
+                    FormatEx(display, sizeof(display), "Hint %T", g_TempPrefs[param1].Hint ? "On" : "Off", param1);
                     return RedrawMenuItem(display);
                 }
-                case 'k':
+                case 10: // Chat
                 {
-                    Format(display, sizeof(display), "Chat %T", g_cChat.GetInt(param1,CHAT_DEFAULT)==1 ? "On" : "Off", param1);
+                    FormatEx(display, sizeof(display), "Chat %T", g_TempPrefs[param1].Chat ? "On" : "Off", param1);
                     return RedrawMenuItem(display);
                 }
             }
         }
         case MenuAction_Select:
         {
+            if (param1<=0 || param1>MaxClients) return 0;
             switch(param2)
         	{
                 case 0: // PTG
                 {
                     RequestGuide(param1,
-                                 g_cDuration.GetFloat(param1,DURATION_DEFAULT),
-                                 g_cBackward.GetInt(param1,BACKWARD_DEFAULT),
+                                 g_TempPrefs[param1].Duration,
+                                 g_TempPrefs[param1].Backward,
                                  true,
-                                 g_cHint.GetInt(param1,HINT_DEFAULT));
+                                 g_TempPrefs[param1].Hint,
+                                 true);
                 }
                 case 1: // Duration
                 {
-                    float duration = g_cDuration.GetFloat(param1,DURATION_DEFAULT);
-                    duration -= 3.0;
-                    if (duration<3.0) duration = 9.0;
-                    g_cDuration.SetFloat(param1,duration);
+                    g_TempPrefs[param1].Duration -= 3.0;
+                    if (g_TempPrefs[param1].Duration<3.0) g_TempPrefs[param1].Duration = 9.0;
+                    if (AreClientCookiesCached(param1)) g_cDuration.SetFloat(param1,g_TempPrefs[param1].Duration);
                 }
                 case 2: // Backward
                 {
-                    g_cBackward.SetInt(param1,g_cBackward.GetInt(param1,BACKWARD_DEFAULT)==1 ? 0 : 1);
+                    g_TempPrefs[param1].Backward = !g_TempPrefs[param1].Backward;
+                    if (AreClientCookiesCached(param1)) g_cBackward.SetInt(param1,g_TempPrefs[param1].Backward);
                 }
                 case 3: // Style
                 {
@@ -841,19 +926,22 @@ int main_menu_Handler(Menu menu, MenuAction action, int param1, int param2)
                 }
                 case 9: // Hint
                 {
-                    g_cHint.SetInt(param1,g_cHint.GetInt(param1,HINT_DEFAULT)==1 ? 0 : 1);
+                    g_TempPrefs[param1].Hint = !g_TempPrefs[param1].Hint;
+                    if (AreClientCookiesCached(param1)) g_cHint.SetInt(param1,g_TempPrefs[param1].Hint);
                 }
                 case 10: // Chat
                 {
-                    g_cChat.SetInt(param1,g_cChat.GetInt(param1,CHAT_DEFAULT)==1 ? 0 : 1);
+                    g_TempPrefs[param1].Chat = !g_TempPrefs[param1].Chat;
+                    if (AreClientCookiesCached(param1)) g_cChat.SetInt(param1,g_TempPrefs[param1].Chat);
                 }
                 case 11: // Reset
                 {
-                    ResetClientPrefs(param1,false); // default
+                    ResetTempPrefs(param1); // default
+                    SyncPrefs(param1,true);
                 }
         	}
-            RegisterClientPrefs(param1);
-            DisplayMenuAtItem(menu_ptg,param1,(param2/7)*7,MENU_TIME_FOREVER);
+            if (param2>0) g_TempPrefs[param1].updated = true;
+            ShowMenu(param1);
         }
     }
 	return 0;
@@ -862,26 +950,33 @@ int main_menu_Handler(Menu menu, MenuAction action, int param1, int param2)
 // Flip client CustomKeys value at index i. ON is val, OFF is space
 stock void SwitchBoolKey(const int client, const int i, const char val)
 {
-    g_cCustomKeys.Get(client,TempKeys,MAXCUSTOMKEYS);
-    if (TempKeys[i]==' ' || TempKeys[i]==0) TempKeys[i] = val;
-    else TempKeys[i] = ' ';
-    g_cCustomKeys.Set(client,TempKeys);
+    switch (g_TempPrefs[client].CustomKeys[i])
+    {
+        case 0,' ': g_TempPrefs[client].CustomKeys[i] = val;
+        default:    g_TempPrefs[client].CustomKeys[i] = ' ';
+    }
+    if (AreClientCookiesCached(client)) g_cCustomKeys.Set(client,g_TempPrefs[client].CustomKeys);
 }
 
 // Cycle client CustomKeys index i value between val1, val2 and val3. val2 is the default value.
 stock void SwitchTripleKey(const int client, const int i, const char val1, const char val2, const char val3)
 {
-    g_cCustomKeys.Get(client,TempKeys,MAXCUSTOMKEYS);
-    if (TempKeys[i]==val1 || TempKeys[i]==0) TempKeys[i] = val2;
-    else if (TempKeys[i]==val2) TempKeys[i] = val3;
-    else TempKeys[i] = val1;
-    g_cCustomKeys.Set(client,TempKeys);
+    if (g_TempPrefs[client].CustomKeys[i]==val1 || g_TempPrefs[client].CustomKeys[i]==0) g_TempPrefs[client].CustomKeys[i] = val2;
+    else if (g_TempPrefs[client].CustomKeys[i]==val2) g_TempPrefs[client].CustomKeys[i] = val3;
+    else g_TempPrefs[client].CustomKeys[i] = val1;
+    if (AreClientCookiesCached(client)) g_cCustomKeys.Set(client,g_TempPrefs[client].CustomKeys);
 }
 
 // Fired client command from console or chat.
 stock void UpdateClientPreferredChannel(int client, ReplySource source)
 {
-    g_cChat.SetInt(client,source==SM_REPLY_TO_CHAT);
+    g_TempPrefs[client].Chat = source==SM_REPLY_TO_CHAT;
+    if (AreClientCookiesCached(client)) g_cChat.SetInt(client,g_TempPrefs[client].Chat);
+}
+
+public void OnGameFrame()
+{
+    ProcessPTG();
 }
 
 // NATIVE //

@@ -57,8 +57,9 @@ stock bool IsFloatValid(float value)
 // Random Integers //
 
 // Returns a random integer in the range [min, max] using rejection sampling
-stock int GetRandomIntV2(int min = 0, int max = 1)
+stock int GetRandomIntV2(int min = 0, int max = 1, bool legacy = true)
 {
+    if (legacy) return GetRandomInt(min,max);
     if (min>=max)
     {
         //LogMessage("GetRandomIntV2 %d>=%d, returning %d", min, max, min);

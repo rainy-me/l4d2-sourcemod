@@ -12,6 +12,7 @@
 // v1.01 -- improved constrained logic
 // v1.02 -- added navmesh_clip
 // v1.03 -- added mechanism for clearing L4D_FindRandomSpot_Constrained cache
+// v1.04 -- added change_z flag to navmesh_clip
 
 #if defined _gvazdas_navmesh_utils_inc_included
  #endinput
@@ -74,8 +75,8 @@ stock bool navmesh_OOB(const Address navArea, float pos[3], const bool z = true)
     return pos_OOB(pos,mins,maxs,false);
 }
 
-// clip_xy for navmesh
-stock void navmesh_clip(const Address navArea, float pos[3])
+// clip_xy and GetZ on pos
+stock void navmesh_clip(const Address navArea, float pos[3], bool GetZ = true)
 {
     if (navArea == Address_Null) return;
     static float center[3],size[3];
@@ -83,7 +84,7 @@ stock void navmesh_clip(const Address navArea, float pos[3])
     L4D_GetNavAreaSize(navArea,size); AbsoluteVector(size);
     static float mins[3], maxs[3]; get_center_size_mins_maxs(center,size,mins,maxs);
     clip_xy(pos,mins,maxs);
-    pos[2] = L4D_NavArea_GetZ(navArea,pos);
+    if (GetZ) pos[2] = L4D_NavArea_GetZ(navArea,pos);
 }
 
 // get mins and maxs for given center and abs size
@@ -98,7 +99,8 @@ stock void get_center_size_mins_maxs(const float center[3], const float size[3],
 // Check if pos is out of bounds with respect to mins or maxs. z=true for xyz, z=false for xy
 stock bool pos_OOB(const float pos[3], const float mins[3], const float maxs[3], const bool z = false)
 {
-    if (pos[0]<mins[0] || pos[0]>maxs[0] || pos[1]<mins[1] || pos[1]>maxs[1]) return true;
+    if (pos[0]<mins[0] || pos[0]>maxs[0]) return true;
+    if (pos[1]<mins[1] || pos[1]>maxs[1]) return true;
     if (z && pos[2]<mins[2]) return true;
     return false;
 }

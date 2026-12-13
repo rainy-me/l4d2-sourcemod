@@ -29,6 +29,11 @@ public SharedPlugin __pl_l4d_path_to_goal =
 {
     name     = "l4d_path_to_goal",
     file     = "l4d_path_to_goal.smx",
+    #if defined REQUIRE_PLUGIN
+    required = 1,
+    #else
+    required = 0,
+    #endif
 };
 
 #if !defined REQUIRE_PLUGIN
@@ -38,8 +43,8 @@ public void __pl_l4d_path_to_goal_SetNTVOptional()
 }
 #endif
 
-#if defined _NATIVE_ONLY
- #endinput
+#if !defined _PTG_IMPLEMENTATION
+  #endinput
 #endif
 
 #pragma semicolon 1
@@ -72,8 +77,8 @@ ConVar g_hCvarAlive;
 #define ACCEPT_DEAD  2 // accept only non-alive players
 
 #define SOUND_BEAM_OFF "ui/buttonrollover.wav"
-#define SOUND_BEAM_ON "buttons/button22.wav"
-#define SOUND_DENY "player/suit_denydevice.wav"
+#define SOUND_BEAM_ON  "buttons/button22.wav"
+#define SOUND_DENY     "player/suit_denydevice.wav"
 
 // TraceRay settings
 //static int MASK_PTG = MASK_PLAYERSOLID | MASK_VISIBLE | CONTENTS_DETAIL;
@@ -93,8 +98,8 @@ enum struct Cell
 enum ConnectionType {
     CONNECTED_NOT = 0,
     CONNECTED_ADJACENT = 1, // dir
-    CONNECTED_LADDER = 2, // ladder
-    CONNECTED_ELEVATOR = 3 // elevator
+    CONNECTED_LADDER = 2, // ladder -> team filtered, some ladders are infected only
+    CONNECTED_ELEVATOR = 3 // elevator -> only survivors can use, usually one way.
 };
 
 // Connection to navArea
@@ -111,13 +116,12 @@ enum struct NavConnection
 
 ArrayList g_GuideCells;
 ConVar g_hCvarMPGameMode, g_hCvarEnable, g_hCvarMax, g_hCvarSurvivors, g_hCvarInfected, g_hCvarSpec,
-       g_hCvarBudget, g_hCvarDetourBudget, g_hCvarFinaleAuto, g_hCvarZM, g_hCvarCooldown;
+       g_hCvarBudget, g_hCvarFinaleAuto, g_hCvarZM, g_hCvarCooldown;
 bool gamemode_guidable, guide_ready, map_started, round_started, nav_started, enable, g_bL4D2, finale, finale_rescue, finale_gauntlet;
 int g_iLaser, g_iLaserCustom, g_iLaserWhite;
 float t_nav = -1.0; // nav event gametime
 Handle timer_nav;
 bool g_bSound; // beam sound precache state
-int g_iPrepID; // track prep frames to prevent duplication
 
 DynamicDetour g_hRecomputeFlowDetour;
 Handle g_hRecomputeFlow;
@@ -142,7 +146,6 @@ float g_fMaxFlow, g_fFlowRescueVehicle;
 
 int color_forward[4], color_backward[4]; // randomized every OnMapStart()
 
-//bool g_bHitLadder = false; // kill me
 #if DEBUG
 int g_iHitEntity, g_iHitSurfaceProps, g_iHitSurfaceFlags;
 char g_sHitSurfaceName[64];
@@ -171,24 +174,11 @@ enum struct PlayerTime
 }
 PlayerTime g_PlayerTime[MAXPLAYERS+1];
 
+int g_iMenuPage[MAXPLAYERS+1]; // 0 -> menu closed
+
 #define MAXCUSTOMKEYS 7
-char g_sCustomKeys[MAXPLAYERS+1][MAXCUSTOMKEYS]; // customization keys -> modify DrawBeam
-char TempKeys[MAXCUSTOMKEYS]; // temporary buffer, for optimization
 char TempKeysEmpty[MAXCUSTOMKEYS]; // empty
 char TempKeysDefault[MAXCUSTOMKEYS]; // default
-
-// Data structure for requests to draw beams
-enum struct CellRequest
-{
-	float duration;
-    bool backward;
-	bool join_client;
-    bool menu_opened;
-    bool hint;
-    bool whitelist;
-    bool chat; // true for hints in chat, false for console
-}
-CellRequest g_CellRequests[MAXPLAYERS+1]; // latest parameters used in RequestGuide
 
 #define DURATION_DEFAULT 5.0
 #define BACKWARD_DEFAULT 0
@@ -196,12 +186,80 @@ CellRequest g_CellRequests[MAXPLAYERS+1]; // latest parameters used in RequestGu
 #define HINT_DEFAULT 1
 #define CHAT_DEFAULT 1
 
+// client-index prefs, when cookies are not available.
+enum struct PTG_Prefs
+{
+	char CustomKeys[MAXCUSTOMKEYS];
+    bool Backward;
+    float Duration;
+    bool Hint;
+    bool Chat;
+    bool updated;   // did client explicitly update any of these?
+    bool synced;    // are these synced to cookies?
+}
+
+PTG_Prefs g_TempPrefs[MAXPLAYERS+1];
+
 // clientprefs
 Cookie g_cCustomKeys;
-Cookie g_cDuration;
 Cookie g_cBackward;
+Cookie g_cDuration;
 Cookie g_cHint;
 Cookie g_cChat;
+
+// Internal data structure
+enum struct DataDraw
+{
+	bool pending;
+    bool backward;
+    float duration;
+	bool join_client;
+    bool hint;
+    bool chat; // true for hints in chat, false for console
+    bool whitelist; // Zombie Master (ignores cooldowns)
+    char CustomKeys[MAXCUSTOMKEYS];
+}
+
+static DataDraw g_Requests[MAXPLAYERS+1];
+ArrayList ProcessOrder;
+
+enum struct QueuedBeam
+{
+    float start[3];
+    float end[3];
+    bool backward;
+}
+ArrayList g_BeamQueue;
+int g_iDrawClient;      // client whose beams are being prepared, 0 if none
+bool g_bDrawDetour;     // detour search for g_iDrawClient is still running
+bool g_bDrawSplit;      // client was joined to a split between two guide cells
+float g_vDrawPos[3];    // client position used to join the guide
+int g_iDrawFrames;
+#define DRAW_MAX_FRAMES 100
+
+// Forget beams
+void ResetDraw()
+{
+    g_iDrawClient = 0;
+    g_iDrawFrames = 0;
+    g_bDrawDetour = false;
+    if (g_BeamQueue) g_BeamQueue.Clear();
+}
+
+// Reset DataDraw to empty default state.
+void ClearRequest(int client)
+{
+    if (client<=0 || client>MaxClients) return;
+    if (client==g_iDrawClient) ResetDraw();
+    g_Requests[client].pending = false;
+    g_Requests[client].backward = BACKWARD_DEFAULT>0;
+    g_Requests[client].duration = -1.0;
+    g_Requests[client].join_client = JOIN_CLIENT_DEFAULT>0;
+    g_Requests[client].hint = HINT_DEFAULT>0;
+    g_Requests[client].chat = CHAT_DEFAULT>0;
+    g_Requests[client].whitelist = false;
+    strcopy(g_Requests[client].CustomKeys,MAXCUSTOMKEYS,TempKeysDefault);
+}
 
 // Check if PTG can be used. Automatically fires Guide_Cleanup() if appropriate.
 stock bool PTG_Allowed()
@@ -212,62 +270,6 @@ stock bool PTG_Allowed()
         if (guide_ready || PrepBusy()) Guide_Cleanup();
     }
     return allowed;
-}
-
-// Check if any client has a request queued after nav cooldown has expired or guide is ready to draw beams.
-Action Timer_CheckRequests(Handle timer = null)
-{
-    // If both handles are null, allow to pass. Otherwise only allow expected handle through.
-    if ( (timer != null || timer_nav != null) &&  timer != timer_nav) return Plugin_Stop;
-    float t_left = (t_nav+NAV_COOLDOWN) - GetGameTime();
-    if (t_left>0.0)
-    {
-        if (t_left<0.1) t_left = 0.1;
-        timer_nav = CreateTimer(t_left,Timer_CheckRequests,_,TIMER_FLAG_NO_MAPCHANGE);
-        return Plugin_Stop;
-    }
-    timer_nav = null;
-    #if DEBUG>1
-    LogMessage("Timer_CheckRequests");
-    #endif
-    if (!PTG_Allowed() || PrepBusy()) return Plugin_Stop;
-
-    float t_delay = 0.0; // spread clients in time to reduce server strain
-
-    //LogMessage("Timer_CheckRequests");
-
-    for (int i = 1; i <= MaxClients; i++) // Draw beams immediately for pending clients
-    {
-        if (g_CellRequests[i].duration <= 0.0) continue;
-        if (!IsValidClient(i) || IsFakeClient(i))
-        {
-            g_CellRequests[i].duration = -1.0;
-            continue;
-        }
-        if (guide_ready)
-        {
-            CreateTimer(t_delay,RequestGuideDelay,EntIndexToEntRef(i),TIMER_FLAG_NO_MAPCHANGE);
-            t_delay += 0.1;
-        }
-        else
-        {
-            Guide_Prep();
-            break;
-        }
-    }
-
-    return Plugin_Stop;
-}
-
-// Fire delayed RequestGuide, use whatever were the last beam draw settings for client
-Action RequestGuideDelay(Handle timer, const int entref)
-{
-    if (!enable || !guide_ready || !IsValidEntRef(entref)) return Plugin_Stop;
-    int i = EntRefToEntIndex(entref);
-    if (!IsValidClient(i) || IsFakeClient(i)) return Plugin_Stop;
-    if (g_CellRequests[i].duration<=0.0) return Plugin_Stop;
-    RequestGuide(i,g_CellRequests[i].duration,g_CellRequests[i].backward,g_CellRequests[i].join_client,g_CellRequests[i].hint,false);
-    return Plugin_Stop;
 }
 
 // Draw beams for all clients. Use client's last duration for RequestGuide if available, or override=true to force duration.
@@ -284,17 +286,24 @@ void Guide_All_Clients(float duration = 5.0)
         {
             if (!IsValidClient(i) || IsFakeClient(i))
             {
-                g_CellRequests[i].duration = -1.0;
+                g_Requests[i].pending = false;
                 continue;
             }
-            if (g_CellRequests[i].duration>=0.1) continue; // already requested
-            float duration_pref = g_cDuration.GetFloat(i,DURATION_DEFAULT);
-            if (duration_pref>0.1) g_CellRequests[i].duration = duration_pref;
-            else g_CellRequests[i].duration = duration;
+            if (g_Requests[i].pending)
+            {
+                if (ProcessOrder.Length<=0) ProcessOrder.Push(i);
+                continue;
+            }
+            bool use_pref = g_Requests[i].duration<=0.0; // otherwise use parameters from latest request
+            RequestGuide(i,
+                        use_pref ? g_TempPrefs[i].Duration : duration,
+                        use_pref ? g_TempPrefs[i].Backward : g_Requests[i].backward,
+                        use_pref ? true                    : g_Requests[i].join_client,
+                        use_pref ? g_TempPrefs[i].Hint     : g_Requests[i].hint,
+                        false);
         }
         t_finale_auto = t_now;
     }
-    Timer_CheckRequests(null);
 }
 
 Action Timer_Guide_All_Clients(Handle timer = null, float duration = 5.0)
@@ -309,6 +318,12 @@ bool use_gauntlet_logic()
     return (finale && finale_gauntlet) || g_hCvarFinale.IntValue == FINALE_ALWAYS;
 }
 
+// Does the guide still follow the escape route? Not after a non-gauntlet backwards finale stitch, which keeps only the radio cell.
+bool escape_route_in_guide()
+{
+    return !(finale_stitched && finale_backwards && !use_gauntlet_logic());
+}
+
 int g_iClosestFlow, g_iClosestDist, g_iStart; // closest cell by flow, by distance, and final determination.
 float g_RequestFirstPos[3]; // for hint system
 float g_fRequestFlow; // for hint system
@@ -316,25 +331,12 @@ int g_iForward, g_iBackward; // temporary cell position for green and red beams
 bool g_bStartPoleDrawn;
 bool g_bEndPoleDrawn;
 
-// Push beam preferences onto RequestGuide orchestrator
-stock void RegisterClientPrefs(const int client)
-{
-    if (g_CellRequests[client].duration>0.0) // change only if client has already requested PTG
-    {
-        g_CellRequests[client].duration =   g_cDuration.GetFloat(client,DURATION_DEFAULT);
-    }
-        g_CellRequests[client].backward =   g_cBackward.GetInt(client,BACKWARD_DEFAULT) >= 1;
-        g_CellRequests[client].hint =       g_cHint.GetInt(client,HINT_DEFAULT) >= 1;
-        g_CellRequests[client].chat =       g_cChat.GetInt(client,CHAT_DEFAULT) >= 1;
-        if (AreClientCookiesCached(client)) g_cCustomKeys.Get(client,g_sCustomKeys[client],MAXCUSTOMKEYS);
-        else                                g_sCustomKeys[client] = TempKeysDefault;
-}
-
 stock void RespondClientPreferredChannel(int client, const char[] format, any ...)
 {
     static char buffer[PLATFORM_MAX_PATH];
+    SetGlobalTransTarget(client);
     VFormat(buffer, sizeof(buffer), format, 3);
-    if (g_cChat.GetInt(client,1)) PrintToChat(client,"%s",buffer);
+    if (g_TempPrefs[client].Chat) PrintToChat(client,"%s",buffer);
     else                          PrintToConsole(client,"%s",buffer);
 }
 
@@ -346,36 +348,13 @@ int g_iBeamsBackward;
 // Draw survivor path for client, for duration in seconds
 // backward: include backwards-going path.
 // join_client: draw connection between client's origin and nearest point in survivor path.
-// return true if beams were drawn
+// return true if request was queued. Beams are drawn later by OnFrameDraw.
 // fail_hint -> print failure related hints and sounds
 bool RequestGuide(int client, float duration = 5.0, bool backward = false, bool join_client = true, bool hint = true, bool fail_hint = true)
 {
-    #if DEBUG
-    float t = GetEngineTime();
-    #endif
-    if ( !IsValidClient(client) || IsFakeClient(client) )
-    {
-        return false;
-    }
+    if ( !IsValidClient(client) || IsFakeClient(client) ) return false;
 
-    if (!PTG_Allowed())
-    {
-        if (hint && fail_hint)
-        {
-            RespondClientPreferredChannel(client, "[PTG] %t", "ptg_disabled");
-            EmitSoundToClient(client,SOUND_DENY);
-        }
-        //LogMessage("ptg_disabled");
-        g_CellRequests[client].duration = -1.0; // kill request
-        return false;
-    }
-
-    if (duration < 0.1) duration = 0.1; // prevent beams with infinite lifetime
-    else if (duration > 60.0) duration = 60.0; // prevent beams with infinite lifetime
-
-    RegisterClientPrefs(client);
     int team = GetClientTeam(client);
-    bool alive = IsPlayerAlive(client);
 
     bool whitelist = false; // Zombie Master whitelist
     if (g_hCvarZM && g_hCvarZM.BoolValue && team!=TEAM_SURVIVOR)
@@ -387,22 +366,56 @@ bool RequestGuide(int client, float duration = 5.0, bool backward = false, bool 
             GetEntPropString(client, Prop_Data, "m_iName", targetName, sizeof(targetName));
             whitelist = strcmp(targetName,"zm_client",false) == 0;
         }
-        if (whitelist)
+        if (whitelist) hint = false;
+    }
+    g_Requests[client].whitelist = whitelist;
+
+    if (!g_Requests[client].pending)
+    {
+        float t_cooldown = beams_cooldown(client);
+        if (t_cooldown>=0.01)
         {
-            hint = false; // no hints
-            g_CellRequests[client].whitelist = true;
-            g_sCustomKeys[client][5] = ' '; // disable sounds
+            if (hint && fail_hint)
+            {
+                RespondClientPreferredChannel(client, "[PTG] %t %.2f s", "ptg_wait", t_cooldown);
+                EmitSoundToClient(client,SOUND_DENY);
+            }
+            return false;
+        }
+    }
+    
+    if (!PTG_Allowed())
+    {
+        if (hint && fail_hint)
+        {
+            RespondClientPreferredChannel(client, "[PTG] %t", "ptg_disabled");
+            EmitSoundToClient(client,SOUND_DENY);
+        }
+        g_Requests[client].pending = false;
+        return false;
+    }
+
+    if (guide_ready)
+    {
+        if (g_GuideCells==null || g_GuideCells.Length<=0) // guide is ready but we have catastrophic failure.
+        {
+            if (hint && fail_hint)
+            {
+                RespondClientPreferredChannel(client, "[PTG] %t", "ptg_disabled");
+                EmitSoundToClient(client,SOUND_DENY);
+            }
+            g_Requests[client].pending = false;
+            return false;
         }
     }
 
-    g_CellRequests[client].duration = duration;
-    g_CellRequests[client].backward = backward;
-    g_CellRequests[client].join_client = join_client;
-    g_CellRequests[client].hint = hint;
+    if (duration < 0.1) duration = 0.1; // prevent beams with infinite lifetime
+    else if (duration > 25.0) duration = 25.0; // prevent beams with infinite lifetime
+
+    bool alive = IsPlayerAlive(client);
 
     if (!whitelist) // Check if player is blocked from drawing beams
     {
-        g_CellRequests[client].whitelist = false;
         bool blocked;
         switch (team) // Check team
         {
@@ -440,295 +453,33 @@ bool RequestGuide(int client, float duration = 5.0, bool backward = false, bool 
                 RespondClientPreferredChannel(client, "[PTG] %t", "ptg_blocked");
                 EmitSoundToClient(client,SOUND_DENY);
             }
-            //LogMessage("ptg_blocked");
-            g_CellRequests[client].duration = -1.0; // kill request
+            g_Requests[client].pending = false;
             return false;
         }
     }
 
-    float t_cooldown = beams_cooldown(client);
-    if (t_cooldown>=0.01)
+    g_Requests[client].duration = duration;
+    g_Requests[client].hint = hint;
+    strcopy(g_Requests[client].CustomKeys,MAXCUSTOMKEYS,g_TempPrefs[client].CustomKeys);
+
+    // Overrides
+    if (whitelist)
+        g_Requests[client].CustomKeys[5] = ' '; // disable sounds
+    if (team==TEAM_SURVIVOR && L4D_SurvivorNearDeath(client))
+        g_Requests[client].CustomKeys[1] = 's'; // force shake
+
+    if (g_Requests[client].pending)
     {
-        if (hint && fail_hint)
-        {
-            //LogMessage("ptg_wait: cooldown");
-            RespondClientPreferredChannel(client, "[PTG] %t %.2f s", "ptg_wait", t_cooldown);
-            EmitSoundToClient(client,SOUND_DENY);
-        }
-        //LogMessage("ptg_wait cooldown");
+        if (ProcessOrder.Length<=0) ProcessOrder.Push(client);
+        if (hint && fail_hint) RespondClientPreferredChannel(client, "[PTG] %t", "ptg_wait");
         return false;
     }
 
-    if (!guide_ready)
-    {
-        if (!PrepBusy()) Guide_Prep();
-        if (!guide_ready)
-        {
-            if (hint && fail_hint) RespondClientPreferredChannel(client, "[PTG] %t", "ptg_wait");
-            return false;
-        }
-    }
-    if (g_GuideCells==null || g_GuideCells.Length<=0) // guide is ready but we have catastrophic failure.
-    {
-        if (hint && fail_hint)
-        {
-            RespondClientPreferredChannel(client, "[PTG] %t", "ptg_disabled");
-            EmitSoundToClient(client,SOUND_DENY);
-        }
-        //LogMessage("ptg_disabled catastrophic failure");
-        g_CellRequests[client].duration = -1.0; // kill request
-        return false;
-    }
-    
-    static float last_pos[3], origin[3];
-    g_bStartPoleDrawn = false;
-    g_bEndPoleDrawn = false;
-    bool self_origin = true;
-    int target = client;
-    beams_cooldown_update(client,duration);
-    g_fDelayBackward = 0.0;
-    g_fDelayForward = 0.0;
-    g_iBeamsForward = 0;
-    g_iBeamsBackward = 0;
-
-    if (!alive) // Check who their chase camera is set to. Take that origin instead.
-    {
-        int observermode = GetEntProp(client, Prop_Send, "m_iObserverMode");
-        if (observermode==4 || observermode==5)
-        {
-            target = GetEntPropEnt(client, Prop_Send, "m_hObserverTarget");
-            if (target>0 && IsValidEntity(target) && target!=INVALID_ENT_REFERENCE)
-            {
-                self_origin = false;
-                if (IsValidClient(target)) alive = IsPlayerAlive(target);
-            }
-            else target = client;
-        }
-    }
-    else if (team==TEAM_SURVIVOR && L4D_SurvivorNearDeath(client))
-    {
-        g_sCustomKeys[client][1] = 's'; // force shake
-    }
-
-    GetEntPropVector(target, Prop_Send, "m_vecOrigin", origin);
-    float flow = L4D_GetFlowFromPoint(origin);
-
-    g_iStart = -1;
-    g_iClosestFlow = -1;
-    g_iClosestDist = -1;
-
-    Address navArea = L4D_GetNearestNavArea(origin,500.0,true,alive,false,TEAM_SURVIVOR);
-    if (navArea != Address_Null)
-    {
-        g_iClosestFlow = g_GuideCells.FindValue(navArea,1);
-        g_iStart = g_iClosestFlow;
-        if (flow<=0.0)
-        {
-            L4D_GetNavAreaCenter(navArea,last_pos);
-            flow = L4D_GetFlowFromPoint(last_pos);
-        }
-    }
-    g_fRequestFlow = flow;
-
-    last_pos = origin;
-    if (alive || !self_origin) LiftFromGround(last_pos,false);
-    if (alive)
-    {
-        switch (GetEntProp(target, Prop_Send, "m_nWaterLevel"))
-        {
-            case 1: last_pos[2] += 16.0;
-            case 2: last_pos[2] += 32.0;
-        }
-    }
-    else if (self_origin) last_pos[2] -= 16.0; // origin is client eye pos
-
-    static Cell cell;
-
-    bool use_flow = flow>0.0 && flow<=g_fMaxFlow && ( !finale_stitched || !finale_backwards || (use_gauntlet_logic() && flow<g_fFlowRescueVehicle) ); 
-
-    if (g_iStart<0) // if we aren't standing on a guide cell, search all guide cells.
-    {
-        float min_dist = -1.0;
-        float min_dist_flow = -1.0;
-        float dist, dist_flow;
-        for (int i = 0; i < g_GuideCells.Length; i++)
-        {
-            g_GuideCells.GetArray(i,cell,sizeof(Cell));
-            bool end = true;
-            //bool vecdist = false;
-            if (min_dist<0.0 || min_dist>256.0) // end if very close cell already found
-            {
-                end = false;
-                dist = GetVectorDistance(last_pos,cell.center,true);
-                //vecdist = true;
-                if (min_dist<0.0 || dist<min_dist)
-                {
-                    min_dist = dist;
-                    g_iClosestDist = i;
-                }
-            }
-            if (use_flow && min_dist_flow!=0.0) // exact flow match means we found the cell already
-            {
-                end = false;
-                dist_flow = FloatAbs(cell.flow - flow);
-                //if (vecdist && dist>(dist_flow*dist_flow)) continue;
-                if (min_dist_flow<0.0 || dist_flow<min_dist_flow)
-                {
-                    min_dist_flow = dist_flow;
-                    g_iClosestFlow = i;
-                }
-            }
-            if (end) break;
-        }
-    }
-
-    if (g_iClosestFlow==g_iClosestDist)
-    {
-        g_iClosestFlow = -1;
-        g_iStart = g_iClosestDist;
-    }
-    else
-    {
-        g_iStart = (g_iClosestFlow>=0) ? g_iClosestFlow : g_iClosestDist;
-    }
-    g_iForward = g_iStart;
-    g_iBackward = g_iStart;
-    int i_draw = 0; // how many beams were drawn
-
-    // Try cell splitting technique first. If it fails try usual LOS adjustments
-    static float pos_split[3];
-    bool LOS = false;
-    bool found_split = try_guide_cellsplit(last_pos,pos_split,g_iForward) && twopos_traversable(last_pos,pos_split);
-    if (found_split)
-    {
-        g_iBackward = g_iForward>0 ? g_iForward-1 : 0;
-        if (join_client) i_draw += DrawBeam(client,last_pos,pos_split,duration,_,256.0);
-        i_draw += DrawBeamToCell(client,pos_split,g_iForward,duration,_);
-        if (backward && g_iBackward>=0)
-            i_draw += DrawBeamToCell(client,pos_split,g_iBackward,duration,true);
-        last_pos = pos_split;
-        LOS = true;
-        g_iStart = g_iForward;
-    }
-
-    if (!LOS) LOS = cell_traversable(g_iStart,last_pos);
-
-    // Try starting at a more reasonable position with LOS
-    if (!found_split)
-    {
-        if ( (join_client || !LOS) && (g_iStart+1)<g_GuideCells.Length && cell_traversable(g_iStart+1,last_pos,_,250.0))
-        {
-            g_iStart += 1; // Move forward
-            LOS = true;
-        }
-        else if (g_iStart>0 && !LOS && cell_traversable(g_iStart-1,last_pos,_,250.0))
-        {
-            g_iStart -=1; // Move backward
-            LOS = true;
-        }
-        g_iForward = g_iStart;
-        g_iBackward = g_iStart;
-    }
-
-    g_GuideCells.GetArray(g_iForward,cell,sizeof(Cell));
-
-    if (join_client) // Connect client to starting cell
-    {
-        int num_beams = (!LOS && navArea!=Address_Null) ? detour_join(client,navArea,last_pos,flow,duration,team) : 0;
-        if (num_beams<=0)
-        {
-            if (!found_split && GetVectorDistance(last_pos,cell.center,true)>=256.0)
-            {
-                i_draw += DrawBeamToCell(client,last_pos,g_iForward,duration);
-            }
-        }
-        else
-        {
-            g_GuideCells.GetArray(g_iForward,cell,sizeof(Cell)); // detour_join may have changed g_iForward
-            i_draw += num_beams;
-        }
-    }
-
-    if (i_draw<g_hCvarMax.IntValue) // detour_join may have hit beam limit
-    {
-        static float pos_forward[3], pos_backward[3];
-        g_GuideCells.GetArray(g_iForward,pos_forward,3,2);
-        g_GuideCells.GetArray(g_iBackward,pos_backward,3,2);
-        i_draw += DrawEnd(client,g_iForward,duration);
-        if (backward) i_draw += DrawEnd(client,g_iBackward,duration);
-        bool end = false;
-        while (!end && i_draw<g_hCvarMax.IntValue)
-        {
-            end = true;
-            if ((g_iForward+1)<g_GuideCells.Length)
-            {
-                g_iForward += 1;
-                i_draw += DrawBeamToCell(client,pos_forward,g_iForward,duration,_,5.0,pos_forward);
-                end = false;
-                if (i_draw>=g_hCvarMax.IntValue) break;
-            }
-            if (backward && g_iBackward>0)
-            {
-                g_iBackward -= 1;
-                i_draw += DrawBeamToCell(client,pos_backward,g_iBackward,duration,true,5.0,pos_backward);
-                end = false;
-            }
-        }
-
-    }
-
-    g_CellRequests[client].duration = -1.0; // request satisfied, delete from queue
-
-    if (i_draw>0)
-    {
-        #if DEBUG
-        LogMessage("RequestGuide: client %d flow %f cells %d g_iStart %d (%f ms)", client, flow, i_draw, g_iStart, (GetEngineTime()-t)*1000.0);
-        #endif
-
-        if (!hint) return true;
-
-        static float eye_client[3], dir[3];
-        GetClientEyePosition(client,eye_client);
-        SubtractVectors(g_RequestFirstPos, eye_client, dir);
-        
-        if (FloatAbs(dir[0])<=5.0 && FloatAbs(dir[1])<=5.0) // dir unstable if we are on the point
-        {
-            if (g_fRequestFlow>0.0)
-                RespondClientPreferredChannel(client, "[PTG|%.0f|%.0f] %t%t", g_fRequestFlow, g_fMaxFlow, "ptg_look", dir[2]<=0.0 ? "ptg_down" : "ptg_up");
-            else
-                RespondClientPreferredChannel(client, "[PTG] %t%t", "ptg_look", dir[2]<=0.0 ? "ptg_down" : "ptg_up");
-            return true;
-        }
-
-        static float ang_client[3], ang_target[3], d_ang[3];
-        GetClientEyeAngles(client,ang_client);
-        GetVectorAngles(dir, ang_target);
-        SubtractVectors(ang_target,ang_client,d_ang);
-        d_ang[0] = AngleNormalized(d_ang[0]);
-        d_ang[1] = AngleNormalized(d_ang[1]);
-
-        static char str1[PLATFORM_MAX_PATH]; // left right ahead behind
-        static char str2[PLATFORM_MAX_PATH]; // up down
-
-        #define CONE 45.0
-
-        // Yaw (horizontal)
-        if (FloatAbs(d_ang[1])<=CONE) Format(str1, sizeof(str1), "%T", "ptg_ahead", client);
-        else if (FloatAbs(d_ang[1])>=(180.0-CONE)) Format(str1, sizeof(str1), "%T", "ptg_behind", client);
-        else Format(str1, sizeof(str1), "%T", d_ang[1] > 0.0 ? "ptg_left" : "ptg_right", client);
-        
-        // Pitch (vertical)
-        if (FloatAbs(d_ang[0])>=CONE) Format(str2, sizeof(str2), "%T", d_ang[0] < 0.0 ? "ptg_up" : "ptg_down", client);
-        else str2 = "";
-        
-        if (g_fRequestFlow>0.0)
-            RespondClientPreferredChannel(client, "[PTG|%.0f|%.0f] %t%s %s", g_fRequestFlow, g_fMaxFlow, "ptg_look", str1, str2);
-        else
-            RespondClientPreferredChannel(client, "[PTG] %t%s %s", "ptg_look", str1, str2);
-
-        return true;
-    }
-    return false;
+    g_Requests[client].backward = backward;
+    g_Requests[client].join_client = join_client;
+    g_Requests[client].pending = true;
+    ProcessOrder.Push(client);
+    return true;
 }
 
 ArrayList i_candidates,i_explored;
@@ -837,315 +588,65 @@ int get_flow_iStart(float flow, bool check_LOS = true, float pos[3])
     return i_start;
 }
 
-ArrayList ConAdj, AdjNN, queue;
-ArrayList explored;
-
-// detour client_join, return how many beams were drawn
-int detour_join(int client, Address navArea, float pos[3], float flow, float duration, int team = TEAM_SURVIVOR)
+// Can flow be used to find a guide cell? Not when the stitched finale guide runs backwards in flow.
+bool flow_usable(float flow)
 {
-    float t = GetEngineTime();
-    #if DEBUG>1
-    LogMessage("detour_join %f", flow);
-    #endif
+    return flow>0.0 && flow<=g_fMaxFlow && ( !finale_stitched || !finale_backwards || (use_gauntlet_logic() && flow<g_fFlowRescueVehicle) );
+}
 
-    float budget = g_hCvarDetourBudget.FloatValue;
-
-    float flow_target = g_fMaxFlow;
-    bool explore_backwards = false;
-    if (finale_stitched && finale_backwards)
-    {
-        explore_backwards = true;
-        flow_target = g_fFlowRescueVehicle;
-    }
-
-    static float pos_curr[3], pos_last[3];
-    float flow_curr = flow;
-    float d_flow_curr = FloatAbs(flow-flow_target);
-    pos_curr = pos;
-    if (ConAdj==null) ConAdj = new ArrayList(sizeof(NavConnection));
-    if (AdjNN==null) AdjNN = new ArrayList(); // nearest neighbor explore for dips in flow when about to climb a ladder
-    
-    if (queue==null) queue = new ArrayList(3);
-    else queue.Clear();
-    
-    if (explored==null) explored = new ArrayList();
-    else explored.Clear();
-    
-    queue.PushArray(pos);
-        
-    Address navArea_curr = navArea;
-    float flow_temp, flow_best, dz, dz_best, d_flow_temp;
-    static float pos_temp[3], pos_best[3], pos_split[3], pos_end[3];
-    Address navArea_best;
-    bool best_steep = false;
-    float d_flow_best = d_flow_curr;
-    int i;
+// Closest guide cell to pos by distance. When flow can't be used.
+int get_closest_iStart(float pos[3])
+{
     static Cell cell;
-    int i_found;
-
-    bool success = false;
-    while (navArea_curr != Address_Null)
+    int i_start = 0;
+    float best = -1.0;
+    for (int i = 0; i < g_GuideCells.Length; i++)
     {
-        bool found = false;
-        flow_best = flow_curr;
-        d_flow_best = d_flow_curr;
-        best_steep = false; 
-        int count = GetNavConnections(navArea_curr,ConAdj,team,true,true,true,CON_KEEP_FORWARD);
-        static NavConnection nav_connection;
-        for (i = 0; i < count; i++)
+        g_GuideCells.GetArray(i,cell,sizeof(Cell));
+        float dist = GetVectorDistance(pos,cell.center,true);
+        if (best<0.0 || dist<best)
         {
-            ConAdj.GetArray(i,nav_connection,sizeof(NavConnection));
-            if (nav_connection.navArea == Address_Null || nav_connection.connectiontype <= CONNECTED_NOT) continue;
-            if (nav_connection.navArea == navArea_curr) continue;
-            if (explored.FindValue(nav_connection.navArea)>=0) continue;
-            explored.Push(nav_connection.navArea);
-            if (blocked_available && L4D_NavArea_IsBlocked(nav_connection.navArea,team,true)) continue;
-            flow_temp =  L4D2Direct_GetTerrorNavAreaFlow(nav_connection.navArea);
-            d_flow_temp = FloatAbs(flow_temp-flow_target);
-            #if DEBUG>1
-                LogMessage("detour_join %d %.1f try %d %d %.1f", navArea_curr, flow_curr, nav_connection.connectiontype, nav_connection.navArea, flow_temp);
-            #endif
-            int count2 = navArea_ladder_navAreas(nav_connection.navArea,AdjNN,team); // ladder intervention. flow dips when stepping onto ladder navmeshes...
-            for (int i2 = 0; i2 < count2; i2++)
-            {
-                Address adjArea = AdjNN.Get(i2);
-                if (adjArea == Address_Null || adjArea == navArea_curr || adjArea == nav_connection.navArea) continue;
-                float new_flow = L4D2Direct_GetTerrorNavAreaFlow(adjArea);
-                float new_d_flow = FloatAbs(new_flow-flow_target);
-                if (new_d_flow<d_flow_temp)
-                {
-                    #if DEBUG>1
-                    LogMessage("Ladder intervention %.1f -> %.1f", flow_temp, new_flow);
-                    #endif
-                    d_flow_temp = new_d_flow;
-                }
-            }
-            if (d_flow_temp>d_flow_curr) continue;
-            L4D_GetNavAreaCenter(nav_connection.navArea,pos_temp); LiftFromGround(pos_temp,true,true);
-            dz = pos_temp[2] - pos_curr[2];
-            bool steep = nav_connection.connectiontype == CONNECTED_ADJACENT && nav_too_steep(navArea_curr,nav_connection.navArea);
-            if (found && steep)
-            {
-                if (!best_steep || dz>dz_best)
-                {
-                    #if DEBUG>1
-                    LogMessage("detour_join steep or dz skip");
-                    #endif
-                    continue; // prefer to go down than up
-                }
-            }
-            else if (!steep)
-            {
-                int spawnAttrs = L4D_GetNavArea_SpawnAttributes(nav_connection.navArea);
-                success = (!explore_backwards && spawnAttrs & NAV_SPAWN_ESCAPE_ROUTE) || (finale_stitched && spawnAttrs & NAV_SPAWN_RESCUE_VEHICLE);
-            }
-            if ( success || d_flow_temp<=d_flow_best || (best_steep && d_flow_temp<=d_flow_curr ) )
-            {
-                flow_best = flow_temp;
-                d_flow_best = d_flow_temp;
-                navArea_best = nav_connection.navArea;
-                pos_best = pos_temp;
-                found = true;
-                best_steep = steep;
-                dz_best = dz;
-                if (success) break;
-            }
-        }
-
-        if (!found) // Try searching for unconnected ladders in vicinity
-        {
-            if (try_ladder(flow_curr,pos_curr,cell))
-            {
-                found = true;
-                flow_best = cell.flow;
-                navArea_best = cell.navArea;
-                pos_best = cell.center;
-            }
-        }
-
-        if (found)
-        {
-            MoveAboveWater(pos_best,_,true);
-            bool LOS = twopos_traversable(pos_curr,pos_best);
-            if (!LOS)
-            {
-                static float pos_lifted[3];
-                pos_lifted = pos_best;
-                LiftFromGround(pos_lifted,false);
-                LOS = twopos_traversable(pos_curr,pos_lifted);
-                if (LOS) pos_best = pos_lifted;
-            }
-            if (!LOS)
-            {
-                static float pos_mid[3];
-                if (LOS_rescue_cheap(pos_curr,pos_best,pos_mid)) queue.PushArray(pos_mid);
-                else if (queue.Length == 1) // Try nav center of client origin
-                {
-                    L4D_GetNavAreaCenter(navArea,pos_mid);
-                    LiftFromGround(pos_mid,true,true);
-                    if (twopos_traversable(pos_curr,pos_mid) && twopos_traversable(pos_best,pos_mid)) queue.PushArray(pos_mid);
-                }
-                queue.PushArray(pos_best);
-            }
-            else if (queue.Length>1)
-            {
-                queue.GetArray(queue.Length-2,pos_last,3);
-                if (twopos_traversable(pos_best,pos_last) && midpoint_valid_ground(pos_last,pos_best)) queue.SetArray(queue.Length-1,pos_best,3);
-                else queue.PushArray(pos_best);
-            }
-            else queue.PushArray(pos_best);
-            #if DEBUG>1
-            LogMessage("detour_join found %d %.1f -> %d %.1f", navArea_curr, flow_curr, navArea_best, flow_best);
-            #endif
-            pos_curr = pos_best;
-            navArea_curr = navArea_best;
-            flow_curr = flow_best;
-            d_flow_curr = d_flow_best;
-            
-            i_found = g_GuideCells.FindValue(navArea_best,1);
-            if (!success)
-            {
-                success = i_found>=0;
-                if (!success)
-                {
-                    success = !explore_backwards && queue.Length >= g_hCvarMax.IntValue;
-                    if (!success)
-                    {
-                        int spawnAttrs = L4D_GetNavArea_SpawnAttributes(navArea_curr);
-                        success = (!explore_backwards && spawnAttrs & NAV_SPAWN_ESCAPE_ROUTE) || (finale_stitched && spawnAttrs & NAV_SPAWN_RESCUE_VEHICLE);
-                    }
-                }
-            }
-            if (success)
-            {
-                g_iStart = (i_found>=0) ? i_found : get_flow_iStart(flow_curr,true,pos_curr);
-                g_iStart = enforce_integer_length(g_iStart,g_GuideCells.Length);
-                g_iClosestFlow = g_iStart;
-                g_iClosestDist = g_iStart;
-                if (i_found<0 && try_guide_cellsplit(pos_curr,pos_split,g_iForward) && twopos_traversable(pos_curr,pos_split))
-                {
-                    g_iForward = enforce_integer_length(g_iForward,g_GuideCells.Length);
-                    g_iBackward = g_iForward>0 ? g_iForward-1 : 0;
-                    g_iStart = g_iForward;
-                }
-                else
-                {
-                    g_iForward = g_iStart; g_iBackward = g_iStart;
-                }
-                #if DEBUG>1
-                LogMessage("detour_join success flow %f i_forward %d i_backward %d", flow_curr, g_iForward, g_iBackward);
-                #endif
-                g_GuideCells.GetArray(g_iForward,cell,sizeof(Cell));
-                pos_end = g_iBackward==g_iForward ? cell.center : pos_split;
-                if (queue.Length>1 && twopos_traversable(pos_curr,pos_end))
-                {
-                    queue.GetArray(queue.Length-2,pos_last,3);
-                    if (twopos_traversable(pos_last,pos_end)) queue.Erase(queue.Length-1);
-                }
-                break;
-            }
-        }
-
-        if (!found || success) break;
-
-        if ( budget>0.0 && ((GetEngineTime()-t)*1000.0)>budget )
-        {
-            #if DEBUG
-            LogMessage("detour_join exceeded budget");
-            #endif
-            break;
-        }
-
-    }
-
-    int beams = 0; 
-    if (success) // Path found, draw beams.
-    {
-        queue.GetArray(0,pos_curr,3);
-        for (i = 1; i < queue.Length; i++)
-		{
-			queue.GetArray(i,pos_temp,3);
-            beams += DrawBeam(client,pos_curr,pos_temp,duration);
-            pos_curr = pos_temp;
-            if (beams>=g_hCvarMax.IntValue) break;
-        }
-        if (beams<g_hCvarMax.IntValue)
-        {
-            if (g_iForward==g_iBackward) beams += DrawBeamToCell(client,pos_curr,g_iForward,duration);
-            else
-            {
-                beams += DrawBeam(client,pos_curr,pos_split,duration);
-                beams += DrawBeamToCell(client,pos_split,g_iForward,duration);
-                if (g_CellRequests[client].backward && g_iBackward>=0)
-                {
-                    beams += DrawBeamToCell(client,pos_split,g_iBackward,duration,true);
-                }
-            }
+            best = dist;
+            i_start = i;
         }
     }
-
-    #if DEBUG
-    LogMessage("detour_join %f ms, %d beams", (GetEngineTime()-t)*1000.0, beams);
-    #endif
-
-    return beams;
+    return i_start;
 }
 
-// Data structure for beam client preferences
-//enum struct GuidePref
-//{
-//	int ModelIndex;
-//    int HaloIndex;
-//    float duration;
-//    float amp;
-//    float start_width;
-//    float end_width;
-//    int color_forward[4];
-//    int color_backward[4];
-//    void Init()
-//    {
-//        this.ModelIndex = g_iLaser;
-//        this.HaloIndex = 0;
-//        this.duration = 5.0;
-//        this.amp = 0.0;
-//        this.start_width = 1.5;
-//        this.end_width = 1.5;
-//        this.color_forward = color_forward;
-//        this.color_backward = color_backward;
-//    }
-//}
+ArrayList ConAdj, AdjNN, queue;
 
-//GuidePref g_GuidePrefs[MAXPLAYERS+1];
-
-// Reset client customization to default or empty
-stock void ResetClientPrefs(const int client, const bool empty = false)
+// Add beam to g_BeamQueue. Nothing reaches the client until SendBeams. Skip if distance squared is below min_dist_sq.
+// Return number of queued beams.
+int QueueBeam(float pos_start[3], float pos_end[3], bool backward = false, float min_dist_sq = -1.0)
 {
-    g_cCustomKeys.Set(client,empty ? TempKeysEmpty : TempKeysDefault);
-    g_cDuration.SetFloat(client,DURATION_DEFAULT);
-    g_cBackward.SetInt(client,BACKWARD_DEFAULT);
-    g_cHint.SetInt(client,HINT_DEFAULT);
-    g_cChat.SetInt(client,CHAT_DEFAULT);
+    if (min_dist_sq>0.0 && GetVectorDistance(pos_start,pos_end,true)<min_dist_sq) return 0;
+    static QueuedBeam beam;
+    beam.start = pos_start;
+    beam.end = pos_end;
+    beam.backward = backward;
+    g_BeamQueue.PushArray(beam);
+    return 1;
 }
 
-// Draw beam from pos to known cell index. Knows when to draw vertical stripes for "Guide Start" and "Guide End". Updated vOut with i_end vector position.
-int DrawBeamToCell(int client, float pos_start[3], int i_end, float duration = 5.0, bool backward = false, float min_dist_sq = -1.0, float vOut[3] = {0.0,0.0,0.0})
+// Queue beam from pos to known cell index. Knows when to queue vertical stripes for "Guide Start" and "Guide End". Updates vOut with i_end vector position.
+int QueueBeamToCell(int client, float pos_start[3], int i_end, bool backward = false, float min_dist_sq = -1.0, float vOut[3] = {0.0,0.0,0.0})
 {
     int i = 0;
     static Cell cell;
     g_GuideCells.GetArray(i_end,cell,sizeof(Cell));
-    i += DrawBeam(client,pos_start,cell.center,duration,backward,min_dist_sq);
+    i += QueueBeam(pos_start,cell.center,backward,min_dist_sq);
     vOut = cell.center;
-    i += DrawEnd(client,i_end,duration);
+    i += QueueEnd(client,i_end);
     return i;
 }
 
-// Draw guide ends as vertical strips.
-int DrawEnd(int client, int i, float duration = 5.0)
+// Queue guide ends as vertical strips.
+int QueueEnd(int client, int i)
 {
     if (i!=0 && i!=(g_GuideCells.Length-1)) return 0;
     if (i==0)
     {
-        if (g_bStartPoleDrawn || !g_CellRequests[client].backward) return 0;
+        if (g_bStartPoleDrawn || !g_Requests[client].backward) return 0;
         g_bStartPoleDrawn = true;
     }
     else
@@ -1158,24 +659,44 @@ int DrawEnd(int client, int i, float duration = 5.0)
     static float pos_bot[3], pos_top[3];
     pos_bot = cell.center; pos_bot[2] -= 16.0;
     pos_top = cell.center; pos_top[2] += 16.0;
-    return DrawBeam(client,pos_bot,pos_top,duration,i==0);
+    return QueueBeam(pos_bot,pos_top,i==0);
 }
 
-#define BEAM_SPEED 7000.0 // units per second
+// Send every queued beam to client. Returns number of beams sent.
+int SendBeams(int client, float duration)
+{
+    g_fDelayBackward = 0.0;
+    g_fDelayForward = 0.0;
+    g_iBeamsForward = 0;
+    g_iBeamsBackward = 0;
+    int sent = 0;
+    static QueuedBeam beam;
+    for (int i = 0; i < g_BeamQueue.Length; i++)
+    {
+        g_BeamQueue.GetArray(i,beam,sizeof(QueuedBeam));
+        sent += DrawBeam(client,beam.start,beam.end,duration,beam.backward);
+    }
+    g_BeamQueue.Clear();
+    return sent;
+}
+
+#define BEAM_SPEED 2000.0 // units per second
 
 stock float GetTravelTime(const float distance, const float speed = BEAM_SPEED)
 {
-    return distance/speed;
+    float dt = distance/speed;
+    float max = GetTickInterval();
+    if (dt>max) return max; // for large distances, make it less choppy
+    return dt;
 }
 
-// Draw beam with given color for client from pos_start to pos_end for duration. Don't draw if distance squared is below min_dist_sq.
+// Send beam with given color to client from pos_start to pos_end for duration, right now. Normally called by SendBeams.
 // Return number of drawn beams.
-int DrawBeam(int client, float pos_start[3], float pos_end[3], float duration = 5.0, bool backward = false, float min_dist_sq = -1.0)
+int DrawBeam(int client, float pos_start[3], float pos_end[3], float duration = 5.0, bool backward = false)
 {
     if (g_iLaser<=0) return 0;
-    if (min_dist_sq>0.0 && GetVectorDistance(pos_start,pos_end,true)<min_dist_sq) return 0;
     if (duration<0.1) duration = 0.1;
-    bool use_delay = g_sCustomKeys[client][4]=='d';
+    bool use_delay = g_Requests[client].CustomKeys[4]=='d';
     float travel_time = use_delay ? GetTravelTime(GetVectorDistance(pos_start,pos_end)) : 0.0;
     if (backward)
     {
@@ -1188,14 +709,11 @@ int DrawBeam(int client, float pos_start[3], float pos_end[3], float duration = 
     }
     else
     {
-        if (use_delay)
-        {
-            g_fDelayForward += travel_time;
-        }
+        if (use_delay) g_fDelayForward += travel_time;
         if (g_iBeamsForward==0)
         {
             g_RequestFirstPos = pos_end;
-            if (g_sCustomKeys[client][5]=='s' && g_bSound) ApplyBeamSound(client,0.0,pos_start,duration);
+            if (g_Requests[client].CustomKeys[5]=='s' && g_bSound) ApplyBeamSound(client,0.0,pos_start,duration);
         }
         g_iBeamsForward += 1;
     }
@@ -1207,7 +725,7 @@ stock void ApplyBeam(int client, float pos_start[3], float pos_end[3], float dur
 {
     if (delay<=0.0)
     {
-        if (g_sCustomKeys[client][5]=='s' && g_bSound)
+        if (g_Requests[client].CustomKeys[5]=='s' && g_bSound)
         {
             static float pos_sound[3];
             AddVectors(pos_start,pos_end,pos_sound);
@@ -1219,22 +737,28 @@ stock void ApplyBeam(int client, float pos_start[3], float pos_end[3], float dur
         float amp = 0.0;
         
         int laser = g_iLaser;
-        switch (g_sCustomKeys[client][0])
+        switch (g_Requests[client].CustomKeys[0])
         {
-            case 'c': laser = g_iLaserCustom;
-            case 'w': laser = g_iLaserWhite;
+            case 'c':
+            {
+                if (g_iLaserCustom>0) laser = g_iLaserCustom;
+            }
+            case 'w':
+            {
+                if (g_iLaserWhite>0) laser = g_iLaserWhite;
+            }
         }
-        
-        if (g_sCustomKeys[client][1]=='s') amp = 1.0;
-        
-        switch (g_sCustomKeys[client][2])
+
+        if (g_Requests[client].CustomKeys[1]=='s') amp = 1.0;
+
+        switch (g_Requests[client].CustomKeys[2])
         {
             case 'l': start_width *= 2.0; // large
             case 's': start_width /= 2.0; // small
         }
 
         float end_width = start_width*1.05;
-        if (g_sCustomKeys[client][3]=='a')
+        if (g_Requests[client].CustomKeys[3]=='a')
         {
             start_width /= 1.25;
             end_width = 1.5*start_width;
@@ -1260,9 +784,7 @@ Action ApplyBeamTimer(Handle timer, DataPack pack)
 {
     if (!PTG_Allowed()) return Plugin_Stop;
     pack.Reset();
-    int entref = pack.ReadCell();
-    if (!IsValidEntRef(entref)) return Plugin_Stop;
-    int client = EntRefToEntIndex(entref);
+    int client = EntRefToEntIndex(pack.ReadCell());
     if (!IsValidClient(client) || IsFakeClient(client)) return Plugin_Stop;
     static float pos_start[3], pos_end[3];
     pack.ReadFloatArray(pos_start,3);
@@ -1299,9 +821,7 @@ Action ApplySoundTimer(Handle timer, DataPack pack)
 {
     if (!PTG_Allowed()) return Plugin_Stop;
     pack.Reset();
-    int entref = pack.ReadCell();
-    if (!IsValidEntRef(entref)) return Plugin_Stop;
-    int client = EntRefToEntIndex(entref);
+    int client = EntRefToEntIndex(pack.ReadCell());
     if (!IsValidClient(client) || IsFakeClient(client)) return Plugin_Stop;
     static float pos[3];
     pack.ReadFloatArray(pos,3);
@@ -1318,25 +838,535 @@ void Check_Guidable()
     PTG_Allowed();
 }
 
-#define STAGE_NONE 0 // Prep not running
-#define STAGE_PREP 1 // First frame of Prep
-#define STAGE_COLLECT 2 // Get all ESCAPE_ROUTE, CHECKPOINT, PLAYER_START and RESCUE_VEHICLE navmeshes
-#define STAGE_SORT 3 // Sort ESCAPE_ROUTE by flow
-#define STAGE_FIX 4 // Clean up bad connections between navmeshes. Certified Valve Product Moment (TM)
-#define STAGE_BUILD 5 // Build static g_GuideCells with continuity and line-of-sight.
-#define STAGE_FINALE 6 // If there is RESCUE_VEHICLE
-#define STAGE_VALIDATE 7 // Tighten connections between cells, remove cells with mutual LOS.
-#define STAGE_END 8 // Guide ready.
+#define STAGE_NONE      0    // Prep not running
+#define STAGE_PREP      1    // First frame of Prep
+#define STAGE_COLLECT   2    // Get all ESCAPE_ROUTE, CHECKPOINT, PLAYER_START and RESCUE_VEHICLE navmeshes
+#define STAGE_SORT      3    // Sort ESCAPE_ROUTE by flow
+#define STAGE_FIX       4    // Clean up bad connections between navmeshes. Certified Valve Product Moment (TM)
+#define STAGE_BUILD     5    // Build static g_GuideCells with continuity and line-of-sight.
+#define STAGE_FINALE    6    // If there is RESCUE_VEHICLE
+#define STAGE_VALIDATE  7    // Tighten connections between cells, remove cells with mutual LOS.
+#define STAGE_END       8    // Guide ready.
 
 int g_iPrepStage, g_iLoop;
 float g_fFlowStart, g_fFlowCheckpoint, g_tFrameStart;
+bool g_bFrameFirst; // first operation in GameFrame
 ArrayList allAreas, all_cells, RescueVehicleCells;
 bool g_bMissingStart, g_bMissingCheckpoint, g_bFoundStart, g_bFoundCheckpoint;
 Address g_aNavStart, g_aNavCheckpoint, g_aNavRescueVehicle;
 
 float g_fPrepTotalTime;
 int g_iPrepFrames, g_iErased, g_iNavBlocked, g_iTotalCollected, g_iTighten;
-int g_iWatchDog;
+
+#define DETOUR_RUNNING 0 // search paused, frame budget spent. Resume next frame.
+#define DETOUR_FAIL    1 // no path found
+#define DETOUR_SUCCESS 2 // path found, waypoints in queue
+
+// detour_join state. Kept between frames so the search can pause when the frame budget is spent.
+Address g_aDetourStart;  // nav area client is standing on
+float g_vDetourStartPos[3]; // client position the walk starts from
+float g_fDetourStartFlow;   // flow at the start of the walk
+Address g_aDetourCurr;   // current nav area
+float g_vDetourCurr[3];  // current position
+float g_fDetourFlow;     // current flow
+float g_fDetourDFlow;    // current distance from target flow
+float g_fDetourTarget;   // target flow
+bool g_bDetourBackwards; // trying to walk down in flow towards the rescue vehicle
+int g_iDetourTeam;
+float g_vDetourSplit[3]; // split point between two guide cells, used when g_iForward!=g_iBackward
+bool g_bDrawTrace;       // true only while OnFrameDraw runs. TraceFilterStatic uses it with g_iDetourTeam.
+
+#define DETOUR_LOS_RANGE 1000.0 // only trace LOS to the guide from walk positions this close to the chosen cell
+
+// Start detour_join at navArea and pos. Call detour_step until it stops returning DETOUR_RUNNING.
+void detour_begin(Address navArea, float pos[3], float flow, int team = TEAM_SURVIVOR)
+{
+    #if DEBUG>1
+    LogMessage("detour_join %f", flow);
+    #endif
+    g_aDetourStart = navArea;
+    g_vDetourStartPos = pos;
+    float area_flow = L4D2Direct_GetTerrorNavAreaFlow(navArea);
+    g_fDetourStartFlow = area_flow>=0.0 ? area_flow : flow; // for consistency
+    g_iDetourTeam = team;
+    if (ConAdj==null) ConAdj = new ArrayList(sizeof(NavConnection));
+    if (AdjNN==null) AdjNN = new ArrayList(); // nearest neighbor explore for dips in flow when about to climb a ladder
+    if (queue==null) queue = new ArrayList(3);
+    // Start detour walking backwards first if applicable, only then walk do forward detour
+    detour_restart(finale_stitched && finale_backwards && g_fDetourStartFlow>g_fFlowRescueVehicle);
+}
+
+// reverse: head down in flow for the rescue vehicle, otherwise up in flow.
+void detour_restart(bool reverse)
+{
+    g_bDetourBackwards = reverse;
+    g_fDetourTarget = reverse ? g_fFlowRescueVehicle : g_fMaxFlow;
+    g_aDetourCurr = g_aDetourStart;
+    g_vDetourCurr = g_vDetourStartPos;
+    g_fDetourFlow = g_fDetourStartFlow;
+    g_fDetourDFlow = FloatAbs(g_fDetourFlow-g_fDetourTarget);
+    queue.Clear();
+    queue.PushArray(g_vDetourStartPos);
+    ResetExplored();
+}
+
+// returns DETOUR_*. On DETOUR_SUCCESS, sets g_iStart, g_iForward, g_iBackward and g_vDetourSplit.
+int detour_step()
+{
+    float flow_temp, flow_best, d_flow_temp, d_flow_best, dz, dz_best;
+    static float pos_temp[3], pos_best[3], pos_from[3];
+    Address navArea_best;
+    static Cell cell;
+    static NavConnection nav_connection;
+    int i, i_found;
+
+    while (g_aDetourCurr != Address_Null)
+    {
+        if (!g_bFrameFirst && frame_budget_exceeded())
+        {
+            #if DEBUG>1
+            LogMessage("DETOUR_RUNNING out of budget");
+            #endif
+            return DETOUR_RUNNING;
+        }
+        g_bFrameFirst = false;
+
+        bool found = false;
+        bool success = false;
+        bool best_steep = false;
+        flow_best = g_fDetourFlow;
+        d_flow_best = g_fDetourDFlow;
+        int count = GetNavConnections(g_aDetourCurr,ConAdj,g_iDetourTeam,true,true,true,CON_KEEP_FORWARD);
+        bool walls = hit_infected_walls();
+        if (walls)
+        {
+            L4D_GetNavAreaCenter(g_aDetourCurr,pos_from);
+            LiftFromGround(pos_from,false);
+        }
+        for (i = 0; i < count; i++)
+        {
+            ConAdj.GetArray(i,nav_connection,sizeof(NavConnection));
+            if (nav_connection.navArea == Address_Null || nav_connection.connectiontype <= CONNECTED_NOT) continue;
+            if (nav_connection.navArea == g_aDetourCurr) continue;
+            if (IsExplored(nav_connection.navArea)) continue;
+            if (blocked_available && L4D_NavArea_IsBlocked(nav_connection.navArea,g_iDetourTeam,true)) continue;
+            flow_temp =  L4D2Direct_GetTerrorNavAreaFlow(nav_connection.navArea);
+            d_flow_temp = FloatAbs(flow_temp-g_fDetourTarget);
+            #if DEBUG>1
+                LogMessage("detour_join %d %.1f try %d %d %.1f", g_aDetourCurr, g_fDetourFlow, nav_connection.connectiontype, nav_connection.navArea, flow_temp);
+            #endif
+            int count2 = navArea_ladder_navAreas(nav_connection.navArea,AdjNN,g_iDetourTeam); // ladder intervention. flow dips when stepping onto ladder navmeshes...
+            for (int i2 = 0; i2 < count2; i2++)
+            {
+                Address adjArea = AdjNN.Get(i2);
+                if (adjArea == Address_Null || adjArea == g_aDetourCurr || adjArea == nav_connection.navArea) continue;
+                float new_flow = L4D2Direct_GetTerrorNavAreaFlow(adjArea);
+                float new_d_flow = FloatAbs(new_flow-g_fDetourTarget);
+                if (new_d_flow<d_flow_temp)
+                {
+                    #if DEBUG>1
+                    LogMessage("Ladder intervention %.1f -> %.1f", flow_temp, new_flow);
+                    #endif
+                    d_flow_temp = new_d_flow;
+                }
+            }
+            if (d_flow_temp>g_fDetourDFlow) continue;
+            L4D_GetNavAreaCenter(nav_connection.navArea,pos_temp); LiftFromGround(pos_temp,false);
+            dz = pos_temp[2] - g_vDetourCurr[2];
+            bool steep = nav_connection.connectiontype == CONNECTED_ADJACENT && nav_too_steep(g_aDetourCurr,nav_connection.navArea);
+            bool reaches_goal;
+            if (found && steep)
+            {
+                if (!best_steep || dz>dz_best)
+                {
+                    #if DEBUG>1
+                    LogMessage("detour_join steep or dz skip");
+                    #endif
+                    continue; // prefer to go down than up
+                }
+            }
+            else if (!steep)
+            {
+                int spawnAttrs = L4D_GetNavArea_SpawnAttributes(nav_connection.navArea);
+                reaches_goal = (!g_bDetourBackwards && escape_route_in_guide() && spawnAttrs & NAV_SPAWN_ESCAPE_ROUTE) || (finale_stitched && spawnAttrs & NAV_SPAWN_RESCUE_VEHICLE);
+            }
+            if ( reaches_goal || d_flow_temp<=d_flow_best || (best_steep && d_flow_temp<=g_fDetourDFlow ) )
+            {
+                if (walls && nav_connection.connectiontype==CONNECTED_ADJACENT && infected_wall_between(pos_from,pos_temp)) continue; // only infected can break through
+                success = reaches_goal;
+                flow_best = flow_temp;
+                d_flow_best = d_flow_temp;
+                navArea_best = nav_connection.navArea;
+                pos_best = pos_temp;
+                found = true;
+                best_steep = steep;
+                dz_best = dz;
+                if (success) break;
+            }
+        }
+
+        if (!found) // Try searching for unconnected ladders in vicinity
+        {
+            if (try_ladder(g_fDetourFlow,g_vDetourCurr,cell,!g_bDetourBackwards))
+            {
+                found = true;
+                flow_best = cell.flow;
+                d_flow_best = FloatAbs(flow_best-g_fDetourTarget);
+                navArea_best = cell.navArea;
+                pos_best = cell.center;
+            }
+        }
+
+        if (!found) // nowhere to go
+        {
+            if (!g_bDetourBackwards) return DETOUR_FAIL;
+            #if DEBUG>1
+            LogMessage("detour_join reverse walk failed, walking forward in flow");
+            #endif
+            detour_restart(false);
+            continue;
+        }
+
+        #if DEBUG>1
+        LogMessage("detour_join found %d %.1f -> %d %.1f", g_aDetourCurr, g_fDetourFlow, navArea_best, flow_best);
+        #endif
+        detour_add_waypoint(pos_best); // also moves g_vDetourCurr to pos_best
+        g_aDetourCurr = navArea_best;
+        g_fDetourFlow = flow_best;
+        g_fDetourDFlow = d_flow_best;
+
+        i_found = g_GuideCells.FindValue(navArea_best,1);
+        if (!success)
+        {
+            success = i_found>=0;
+            if (!success)
+            {
+                success = !g_bDetourBackwards && queue.Length >= g_hCvarMax.IntValue;
+                if (!success)
+                {
+                    int spawnAttrs = L4D_GetNavArea_SpawnAttributes(g_aDetourCurr);
+                    success = (!g_bDetourBackwards && escape_route_in_guide() && spawnAttrs & NAV_SPAWN_ESCAPE_ROUTE) || (finale_stitched && spawnAttrs & NAV_SPAWN_RESCUE_VEHICLE);
+                }
+            }
+        }
+        if (success) return detour_finish(i_found);
+        int i_los = flow_usable(g_fDetourFlow) ? get_flow_iStart(g_fDetourFlow,false,g_vDetourCurr) : get_closest_iStart(g_vDetourCurr);
+        if ( (i_los+1)<g_GuideCells.Length && cell_traversable(i_los+1,g_vDetourCurr,_,DETOUR_LOS_RANGE)) return detour_finish(i_los+1);
+        if (cell_traversable(i_los,g_vDetourCurr,_,DETOUR_LOS_RANGE))                                     return detour_finish(i_los);
+        if ( (i_los-1)>=0 && cell_traversable(i_los-1,g_vDetourCurr,_,DETOUR_LOS_RANGE))                  return detour_finish(i_los-1);
+    }
+    return DETOUR_FAIL;
+}
+
+// The walk ends at g_vDetourCurr: pick the guide cell to join (i_cell if already known, else by flow or distance)
+// and set g_iStart, g_iForward, g_iBackward and g_vDetourSplit. Returns DETOUR_SUCCESS.
+int detour_finish(int i_cell)
+{
+    static float pos_end[3];
+    static Cell cell;
+    if (i_cell>=0) g_iStart = i_cell;
+    else if (flow_usable(g_fDetourFlow)) g_iStart = get_flow_iStart(g_fDetourFlow,true,g_vDetourCurr);
+    else g_iStart = get_closest_iStart(g_vDetourCurr); // finale guide runs backwards in flow
+    g_iStart = enforce_integer_length(g_iStart,g_GuideCells.Length);
+    g_iClosestFlow = g_iStart;
+    g_iClosestDist = g_iStart;
+    if (i_cell<0 && try_guide_cellsplit(g_vDetourCurr,g_vDetourSplit,g_iForward) && twopos_traversable(g_vDetourCurr,g_vDetourSplit))
+    {
+        g_iForward = enforce_integer_length(g_iForward,g_GuideCells.Length);
+        g_iBackward = g_iForward>0 ? g_iForward-1 : 0;
+        g_iStart = g_iForward;
+    }
+    else
+    {
+        g_iForward = g_iStart; g_iBackward = g_iStart;
+    }
+    #if DEBUG>1
+    LogMessage("detour_join success flow %f i_forward %d i_backward %d", g_fDetourFlow, g_iForward, g_iBackward);
+    #endif
+    if (g_iBackward==g_iForward)
+    {
+        g_GuideCells.GetArray(g_iForward,cell,sizeof(Cell));
+        pos_end = cell.center;
+    }
+    else pos_end = g_vDetourSplit;
+    detour_trim(pos_end);
+    return DETOUR_SUCCESS;
+}
+
+// Queue detour beams (always green)
+int DrawQueueDetour(int client)
+{
+    static float pos_curr[3], pos_temp[3];
+    int beams = 0;
+    int max = g_hCvarMax.IntValue;
+    queue.GetArray(0,pos_curr,3);
+    for (int i = 1; i < queue.Length; i++)
+    {
+        queue.GetArray(i,pos_temp,3);
+        beams += QueueBeam(pos_curr,pos_temp);
+        pos_curr = pos_temp;
+        if (beams>=max) break;
+    }
+    if (beams<max)
+    {
+        if (g_iForward==g_iBackward) beams += QueueBeamToCell(client,pos_curr,g_iForward);
+        else
+        {
+            beams += QueueBeam(pos_curr,g_vDetourSplit);
+            beams += QueueBeamToCell(client,g_vDetourSplit,g_iForward,_,1.0);
+            if (g_Requests[client].backward && g_iBackward>=0) beams += QueueBeamToCell(client,g_vDetourSplit,g_iBackward,true,1.0);
+        }
+    }
+    #if DEBUG
+    LogMessage("detour_join %d beams", beams);
+    #endif
+    return beams;
+}
+
+// Append pos to the detour path with basic LOS rescue. Moves g_vDetourCurr to pos.
+void detour_add_waypoint(float pos[3])
+{
+    static float pos_lifted[3], pos_mid[3], pos_last[3];
+    MoveAboveWater(pos,_,true);
+    bool LOS = twopos_traversable(g_vDetourCurr,pos);
+    if (!LOS)
+    {
+        pos_lifted = pos;
+        LiftFromGround(pos_lifted,false);
+        LOS = twopos_traversable(g_vDetourCurr,pos_lifted);
+        if (LOS) pos = pos_lifted;
+    }
+    if (!LOS)
+    {
+        if (LOS_rescue_cheap(g_vDetourCurr,pos,pos_mid)) queue.PushArray(pos_mid);
+        else if (queue.Length == 1) // Try nav center of client origin
+        {
+            L4D_GetNavAreaCenter(g_aDetourStart,pos_mid);
+            LiftFromGround(pos_mid,true,true);
+            if (twopos_traversable(g_vDetourCurr,pos_mid) && twopos_traversable(pos,pos_mid)) queue.PushArray(pos_mid);
+        }
+        queue.PushArray(pos);
+    }
+    else if (queue.Length>1)
+    {
+        queue.GetArray(queue.Length-2,pos_last,3);
+        if (twopos_traversable(pos,pos_last) && midpoint_valid_ground(pos_last,pos)) queue.SetArray(queue.Length-1,pos,3);
+        else queue.PushArray(pos);
+    }
+    else queue.PushArray(pos);
+    g_vDetourCurr = pos;
+}
+
+// Drop the last waypoint if the one before it can already see pos_end.
+void detour_trim(float pos_end[3])
+{
+    static float pos_last[3];
+    if (queue.Length<=1 || !twopos_traversable(g_vDetourCurr,pos_end)) return;
+    queue.GetArray(queue.Length-2,pos_last,3);
+    if (twopos_traversable(pos_last,pos_end)) queue.Erase(queue.Length-1);
+}
+
+// Figure out where client is relative to static guide. Explore navmesh if they don't have LOS with static guide.
+void DrawPrepare(int client)
+{
+    g_iDrawClient = client;
+    g_bDrawDetour = false;
+    g_bStartPoleDrawn = false;
+    g_bEndPoleDrawn = false;
+
+    bool backward = g_Requests[client].backward;
+    bool join_client = g_Requests[client].join_client;
+    int team = GetClientTeam(client);
+    g_iDetourTeam = team;
+    bool alive = IsPlayerAlive(client);
+
+    static float last_pos[3], origin[3];
+    bool self_origin = true;
+    int target = client;
+
+    if (!alive) // Check who their chase camera is set to. Take that origin instead.
+    {
+        int observermode = GetEntProp(client, Prop_Send, "m_iObserverMode");
+        if (observermode==4 || observermode==5)
+        {
+            target = GetEntPropEnt(client, Prop_Send, "m_hObserverTarget");
+            if (target>0 && IsValidEntity(target) && target!=INVALID_ENT_REFERENCE)
+            {
+                self_origin = false;
+                if (IsValidClient(target)) alive = IsPlayerAlive(target);
+            }
+            else target = client;
+        }
+    }
+    else if (team==TEAM_SURVIVOR && L4D_SurvivorNearDeath(client))
+    {
+        g_Requests[client].CustomKeys[1] = 's'; // force shake
+    }
+
+    GetEntPropVector(target, Prop_Send, "m_vecOrigin", origin);
+    float flow = L4D_GetFlowFromPoint(origin);
+
+    g_iStart = -1;
+    g_iClosestFlow = -1;
+    g_iClosestDist = -1;
+
+    Address navArea = L4D_GetNearestNavArea(origin,500.0,true,alive,false,TEAM_SURVIVOR);
+    if (navArea != Address_Null)
+    {
+        g_iClosestFlow = g_GuideCells.FindValue(navArea,1);
+        g_iStart = g_iClosestFlow;
+        if (flow<=0.0)
+        {
+            L4D_GetNavAreaCenter(navArea,last_pos);
+            flow = L4D_GetFlowFromPoint(last_pos);
+        }
+    }
+    g_fRequestFlow = flow;
+
+    last_pos = origin;
+    if (alive || !self_origin) LiftFromGround(last_pos,false);
+    if (alive)
+    {
+        switch (GetEntProp(target, Prop_Send, "m_nWaterLevel"))
+        {
+            case 1: last_pos[2] += 16.0;
+            case 2: last_pos[2] += 32.0;
+        }
+    }
+    else if (self_origin) last_pos[2] -= 16.0; // origin is client eye pos
+
+    static Cell cell;
+
+    bool use_flow = flow_usable(flow);
+
+    if (g_iStart<0) // if we aren't standing on a guide cell, search all guide cells.
+    {
+        float min_dist = -1.0;
+        float min_dist_flow = -1.0;
+        float dist, dist_flow;
+        for (int i = 0; i < g_GuideCells.Length; i++)
+        {
+            g_GuideCells.GetArray(i,cell,sizeof(Cell));
+            bool end = true;
+            if (min_dist<0.0 || min_dist>256.0) // end if very close cell already found
+            {
+                end = false;
+                dist = GetVectorDistance(last_pos,cell.center,true);
+                if (min_dist<0.0 || dist<min_dist)
+                {
+                    min_dist = dist;
+                    g_iClosestDist = i;
+                }
+            }
+            if (use_flow && min_dist_flow!=0.0) // exact flow match means we found the cell already
+            {
+                end = false;
+                dist_flow = FloatAbs(cell.flow - flow);
+                if (min_dist_flow<0.0 || dist_flow<min_dist_flow)
+                {
+                    min_dist_flow = dist_flow;
+                    g_iClosestFlow = i;
+                }
+            }
+            if (end) break;
+        }
+    }
+
+    if (g_iClosestFlow==g_iClosestDist)
+    {
+        g_iClosestFlow = -1;
+        g_iStart = g_iClosestDist;
+    }
+    else
+    {
+        g_iStart = (g_iClosestFlow>=0) ? g_iClosestFlow : g_iClosestDist;
+    }
+    g_iForward = g_iStart;
+    g_iBackward = g_iStart;
+
+    // Try cell splitting technique first. If it fails try usual LOS adjustments
+    static float pos_split[3];
+    bool LOS = false;
+    bool found_split = try_guide_cellsplit(last_pos,pos_split,g_iForward) && twopos_traversable(last_pos,pos_split);
+    if (found_split)
+    {
+        g_iBackward = g_iForward>0 ? g_iForward-1 : 0;
+        if (join_client) QueueBeam(last_pos,pos_split,_,256.0);
+        QueueBeamToCell(client,pos_split,g_iForward,_,1.0);
+        if (backward && g_iBackward>=0) QueueBeamToCell(client,pos_split,g_iBackward,true,1.0);
+        last_pos = pos_split;
+        LOS = true;
+        g_iStart = g_iForward;
+    }
+
+    if (!LOS) LOS = cell_traversable(g_iStart,last_pos);
+
+    // Try starting at a more reasonable position with LOS
+    if (!found_split)
+    {
+        if ( (join_client || !LOS) && (g_iStart+1)<g_GuideCells.Length && cell_traversable(g_iStart+1,last_pos,_,250.0))
+        {
+            g_iStart += 1; // Move forward
+            LOS = true;
+        }
+        else if (g_iStart>0 && !LOS && cell_traversable(g_iStart-1,last_pos,_,250.0))
+        {
+            g_iStart -=1; // Move backward
+            LOS = true;
+        }
+        g_iForward = g_iStart;
+        g_iBackward = g_iStart;
+    }
+
+    g_bDrawSplit = found_split;
+    g_vDrawPos = last_pos;
+
+    if (join_client && !LOS && navArea!=Address_Null) // No LOS to static guide. Try detour search
+    {
+        detour_begin(navArea,last_pos,flow,team);
+        g_bDrawDetour = true;
+    }
+}
+
+// Queue the rest of client's path: a direct join beam if there was no detour, then guide cells forward (and backward) up to the beam limit.
+void DrawQueueEnd(int client, bool detoured)
+{
+    int max = g_hCvarMax.IntValue;
+    bool backward = g_Requests[client].backward;
+
+    if (g_Requests[client].join_client && !detoured && !g_bDrawSplit) // Connect client straight to starting cell
+    {
+        static Cell cell;
+        g_GuideCells.GetArray(g_iForward,cell,sizeof(Cell));
+        if (GetVectorDistance(g_vDrawPos,cell.center,true)>=256.0) QueueBeamToCell(client,g_vDrawPos,g_iForward);
+    }
+
+    if (g_BeamQueue.Length>=max) return; // detour_join may have hit beam limit
+
+    static float pos_forward[3], pos_backward[3];
+    g_GuideCells.GetArray(g_iForward,pos_forward,3,2);
+    g_GuideCells.GetArray(g_iBackward,pos_backward,3,2);
+    QueueEnd(client,g_iForward);
+    if (backward) QueueEnd(client,g_iBackward);
+    bool end = false;
+    while (!end && g_BeamQueue.Length<max)
+    {
+        end = true;
+        if ((g_iForward+1)<g_GuideCells.Length)
+        {
+            g_iForward += 1;
+            QueueBeamToCell(client,pos_forward,g_iForward,_,5.0,pos_forward);
+            end = false;
+            if (g_BeamQueue.Length>=max) break;
+        }
+        if (backward && g_iBackward>0)
+        {
+            g_iBackward -= 1;
+            QueueBeamToCell(client,pos_backward,g_iBackward,true,5.0,pos_backward);
+            end = false;
+        }
+    }
+}
 
 // Check if precalc is busy or about to start
 stock bool PrepBusy()
@@ -1350,9 +1380,10 @@ void Guide_Cleanup()
     #if DEBUG   
         LogMessage("Guide_Cleanup");
     #endif
-    KillCurrentPrep();
     guide_ready = false;
     finale_stitched = false;
+    g_iPrepStage = STAGE_NONE;
+    ResetDraw();
     delete g_GuideCells;
     delete allAreas;
     delete all_cells;
@@ -1368,8 +1399,6 @@ void Guide_Prep(bool force = false)
     PrepBegin();
 }
 
-Handle timer_watchdog;
-
 // Begin multi-frame guide beam precache calculation.
 stock void PrepBegin()
 {
@@ -1378,28 +1407,7 @@ stock void PrepBegin()
     #endif
     g_iPrepStage = STAGE_PREP;
     g_iPrepFrames = 0;
-    g_iWatchDog = 0;
-    g_iPrepID += 1;
     g_fPrepTotalTime = 0.0;
-    timer_watchdog = CreateTimer(1.0,PrepWatchdog,_,TIMER_REPEAT|TIMER_FLAG_NO_MAPCHANGE);
-    OnFramePrep(g_iPrepID);
-}
-
-// Monitoring precalc loop to make sure it didn't get stuck
-Action PrepWatchdog(Handle timer)
-{
-    if (guide_ready || !PrepBusy() || timer!=timer_watchdog) return Plugin_Stop;
-    if (g_iWatchDog==g_iPrepFrames || g_iPrepFrames>=1000)
-    {
-        static char mapName[PLATFORM_MAX_PATH];
-        GetCurrentMap(mapName,PLATFORM_MAX_PATH);
-        LogMessage("map %s stage %d failed after %d frames. Please report exceptions above to plugin authors.", mapName, g_iPrepStage, g_iPrepFrames);
-        Guide_Cleanup();
-        g_bMapFail = true;
-        return Plugin_Stop;
-    }
-    g_iWatchDog = g_iPrepFrames;
-    return Plugin_Continue;
 }
 
 bool frame_budget_exceeded()
@@ -1408,33 +1416,168 @@ bool frame_budget_exceeded()
     return (GetEngineTime()-g_tFrameStart)*1000.0 >= g_hCvarBudget.FloatValue;
 }
 
-stock void KillCurrentPrep()
+// Fired every OnGameFrame()
+stock void ProcessPTG()
 {
-    g_iPrepID += 1;
-    g_iPrepStage = STAGE_NONE;
+    if (!PTG_Allowed()) return;
+    if (!PrepBusy() && ProcessOrder.Length<=0) return;
+    g_tFrameStart = GetEngineTime();
+    g_bFrameFirst = true;
+    g_bDrawTrace = false;
+    if (!guide_ready)
+    {
+        if (!PrepBusy()) Guide_Prep();
+        if (PrepBusy())
+        {
+            g_iPrepFrames += 1;
+            OnFramePrep();
+        }
+    }
+    if (guide_ready && !frame_budget_exceeded())
+    {
+        g_bDrawTrace = true; // traversability traces will hit breakable walls
+        OnFrameDraw();
+        g_bDrawTrace = false;
+    }
+}
+
+// Prepare and draw beams for clients in queue order.
+// The client at the front of the queue stays there until all of its beams are ready. Only then is anything sent.
+// When the frame budget is spent (including mid-detour), the loop exits and preparation resumes next frame.
+stock void OnFrameDraw()
+{
+    if (!guide_ready || g_GuideCells==null || g_GuideCells.Length<=0) return; // keep requests queued until guide is rebuilt
+    if (g_BeamQueue==null) g_BeamQueue = new ArrayList(sizeof(QueuedBeam));
+    int client;
+    while (ProcessOrder!=null && ProcessOrder.Length>0)
+    {
+        client = ProcessOrder.Get(0);
+        if (!g_Requests[client].pending || !IsValidClient(client) || IsFakeClient(client)) // drop stale request
+        {
+            g_Requests[client].pending = false;
+            ProcessOrder.Erase(0);
+            if (client==g_iDrawClient) ResetDraw();
+            continue;
+        }
+        
+        if (client==g_iDrawClient && ++g_iDrawFrames>DRAW_MAX_FRAMES)
+        {
+            if (g_bDrawDetour)
+            {
+                g_bDrawDetour = false;
+                g_iDrawFrames = 0;
+            }
+            else
+            {
+                g_Requests[client].pending = false;
+                ProcessOrder.Erase(0);
+                ResetDraw();
+                continue;
+            }
+        }
+
+        if (!g_bFrameFirst && frame_budget_exceeded()) return; // out of budget, resume next frame
+
+        if (client!=g_iDrawClient) // Start preparing beams for this client
+        {
+            ResetDraw();
+            DrawPrepare(client);
+            g_bFrameFirst = false;
+        }
+
+        bool detoured = false;
+        if (g_bDrawDetour)
+        {
+            int status = detour_step();
+            if (status==DETOUR_RUNNING) return; // out of budget, continue next frame
+            g_bDrawDetour = false;
+            if (status==DETOUR_SUCCESS) detoured = DrawQueueDetour(client)>0;
+        }
+
+        DrawQueueEnd(client,detoured);
+
+        // All beams ready. Remove request from queue first, then send everything at once.
+        ProcessOrder.Erase(0);
+        g_Requests[client].pending = false;
+        float duration = g_Requests[client].duration;
+        g_Requests[client].duration = -1.0; // request satisfied (Guide_All_Clients will use client prefs)
+        beams_cooldown_update(client,duration);
+        int beams = SendBeams(client,duration);
+        ResetDraw();
+
+        if (beams<=0) continue;
+
+        #if DEBUG
+        LogMessage("RequestGuide: client %d flow %f beams %d g_iStart %d", client, g_fRequestFlow, beams, g_iStart);
+        #endif
+
+        if (g_Requests[client].hint) PrintGuideHint(client);
+    }
+}
+
+// Tell client which way to look for the first forward beam. Uses g_RequestFirstPos and g_fRequestFlow from the latest draw.
+void PrintGuideHint(int client)
+{
+    static float eye_client[3], dir[3];
+    GetClientEyePosition(client,eye_client);
+    SubtractVectors(g_RequestFirstPos, eye_client, dir);
+
+    if (FloatAbs(dir[0])<=5.0 && FloatAbs(dir[1])<=5.0) // dir unstable if we are on the point
+    {
+        if (g_fRequestFlow>0.0)
+            RespondClientPreferredChannel(client, "[PTG|%.0f|%.0f] %t%t", g_fRequestFlow, g_fMaxFlow, "ptg_look", dir[2]<=0.0 ? "ptg_down" : "ptg_up");
+        else
+            RespondClientPreferredChannel(client, "[PTG] %t%t", "ptg_look", dir[2]<=0.0 ? "ptg_down" : "ptg_up");
+        return;
+    }
+
+    static float ang_client[3], ang_target[3], d_ang[3];
+    GetClientEyeAngles(client,ang_client);
+    GetVectorAngles(dir, ang_target);
+    SubtractVectors(ang_target,ang_client,d_ang);
+    d_ang[0] = AngleNormalized(d_ang[0]);
+    d_ang[1] = AngleNormalized(d_ang[1]);
+
+    static char str1[PLATFORM_MAX_PATH]; // left right ahead behind
+    static char str2[PLATFORM_MAX_PATH]; // up down
+
+    #define CONE 45.0
+
+    // Yaw (horizontal)
+    if (FloatAbs(d_ang[1])<=CONE) FormatEx(str1, sizeof(str1), "%T", "ptg_ahead", client);
+    else if (FloatAbs(d_ang[1])>=(180.0-CONE)) FormatEx(str1, sizeof(str1), "%T", "ptg_behind", client);
+    else FormatEx(str1, sizeof(str1), "%T", d_ang[1] > 0.0 ? "ptg_left" : "ptg_right", client);
+
+    // Pitch (vertical)
+    if (FloatAbs(d_ang[0])>=CONE) FormatEx(str2, sizeof(str2), "%T", d_ang[0] < 0.0 ? "ptg_up" : "ptg_down", client);
+    else str2 = "";
+
+    if (g_fRequestFlow>0.0)
+        RespondClientPreferredChannel(client, "[PTG|%.0f|%.0f] %t%s %s", g_fRequestFlow, g_fMaxFlow, "ptg_look", str1, str2);
+    else
+        RespondClientPreferredChannel(client, "[PTG] %t%s %s", "ptg_look", str1, str2);
 }
 
 ArrayList explored_finale;
 
 #define VALIDATE 1
 
-void OnFramePrep(int id)
+// Perform pre calculations
+void OnFramePrep()
 {
-    if (!PTG_Allowed() || !PrepBusy() || id!=g_iPrepID) return;
     static float pos[3];
     float flow;
     static Cell cell, cell_before, cell_after;
     Address navArea;
     bool budget_spent = false; // same variable for all stages
-    static bool newframe;
-    if (newframe || g_iPrepFrames==0)
+    if (g_iPrepFrames>=2000)
     {
-        g_iPrepFrames += 1;
-        #if DEBUG>2
-            LogMessage("Precalc Frame %d %d", g_iPrepFrames, g_iPrepStage);
-        #endif
-        g_tFrameStart = GetEngineTime();
-        newframe = false;
+        static char mapName[PLATFORM_MAX_PATH];
+        GetCurrentMap(mapName,PLATFORM_MAX_PATH);
+        LogMessage("map %s stage %d failed after %d frames. Please report any exceptions to plugin authors.", mapName, g_iPrepStage, g_iPrepFrames);
+        Guide_Cleanup();
+        g_bMapFail = true;
+        return;
     }
     switch (g_iPrepStage)
     {
@@ -1462,6 +1605,9 @@ void OnFramePrep(int id)
                 return;
             }
 
+            #if DEBUG
+                LogMessage("%d NavAreas", allAreas.Length);
+            #endif
 
             g_fFlowRescueVehicle = -99999.0;
             g_bFoundRescueVehicle = false;
@@ -1493,35 +1639,32 @@ void OnFramePrep(int id)
             g_iNavBlocked = 0;
             g_iTotalCollected = 0;
             g_iTighten = 0;
+            g_bFrameFirst = false;
         }
         case STAGE_COLLECT:
         {
             if (allAreas==null || all_cells==null)
             {
                 g_iPrepStage = STAGE_NONE;
+                g_bMapFail = true;
                 return;
             }
             while (g_iLoop<allAreas.Length)
             {
-                if (frame_budget_exceeded()) { budget_spent = true; break; }
+                if (!g_bFrameFirst && frame_budget_exceeded()) { budget_spent = true; break; }
+                g_bFrameFirst = false;
                 navArea = allAreas.Get(g_iLoop);
                 g_iLoop += 1;
                 if (!navArea) continue;
-                flow = L4D2Direct_GetTerrorNavAreaFlow(navArea);
-                //if (flow>g_fMaxFlow) continue;
                 int navSpawnAttrs = L4D_GetNavArea_SpawnAttributes(navArea);
+                if (!(navSpawnAttrs & (NAV_SPAWN_ESCAPE_ROUTE|NAV_SPAWN_RESCUE_VEHICLE|NAV_SPAWN_PLAYER_START|NAV_SPAWN_CHECKPOINT))) continue;
+                flow = L4D2Direct_GetTerrorNavAreaFlow(navArea);
                 bool rescue = (navSpawnAttrs & NAV_SPAWN_RESCUE_VEHICLE) > 0;
-                //if (rescue && flow <= 0.0)
-                //{
-                //    rescue = false;
-                //    LogMessage("NAV_SPAWN_RESCUE_VEHICLE at <= 0.0 flow! BOOOOOO! THROW TOMATOES AT THE MAPPER!");
-                //}
-
                 bool blocked = blocked_available && L4D_NavArea_IsBlocked(navArea,TEAM_SURVIVOR,true);
 
                 if (rescue && (g_bBlockedRescueVehicle || !blocked)) // Rescue navareas might be blocked until rescue vehicle arrives.
                 {
-                    if (flow>g_fFlowRescueVehicle)
+                    if (flow>g_fFlowRescueVehicle || (g_bBlockedRescueVehicle && !blocked && flow>=0.0))
                     {
                         g_bFoundRescueVehicle = true;
                         g_bBlockedRescueVehicle = blocked;
@@ -1538,7 +1681,7 @@ void OnFramePrep(int id)
 
                 bool checkpoint = navSpawnAttrs & NAV_SPAWN_PLAYER_START || navSpawnAttrs & NAV_SPAWN_CHECKPOINT;
 
-                if (flow >= 0.0 && navSpawnAttrs & NAV_SPAWN_ESCAPE_ROUTE)
+                if (flow > (-9000.0) && navSpawnAttrs & NAV_SPAWN_ESCAPE_ROUTE)
                 {
                     
                     int i_found = all_cells.FindValue(flow,0);
@@ -1563,7 +1706,7 @@ void OnFramePrep(int id)
                     //#endif
                 }
                 
-                if (checkpoint)
+                if ( checkpoint && flow > (-9000.0) )
                 {
                     if (flow<g_fFlowStart) // Find smallest flow starting position
                     {
@@ -1612,6 +1755,8 @@ void OnFramePrep(int id)
                 {
                     delete all_cells;
                     g_iPrepStage = STAGE_NONE;
+                    g_bMapFail = true;
+                    beams_cooldown_reset(_,true); // drop queued requests
                     #if DEBUG
                     LogMessage("WARNING: all_cells has no cells");
                     #endif
@@ -1635,24 +1780,44 @@ void OnFramePrep(int id)
             if (all_cells==null || g_GuideCells==null)
             {
                 g_iPrepStage = STAGE_NONE;
+                g_bMapFail = true;
                 return;
             }
+            all_cells.Sort(Sort_Ascending,Sort_Float);
+            // Drop cells whose flow equals the previous one
+            int keep = 1;
+            float last_flow = all_cells.Get(0);
+            for (int i = 1; i < all_cells.Length; i++)
+            {
+                float f = all_cells.Get(i);
+                if (f==last_flow) continue;
+                last_flow = f;
+                if (i!=keep)
+                {
+                    all_cells.GetArray(i,cell,sizeof(Cell));
+                    all_cells.SetArray(keep,cell,sizeof(Cell));
+                }
+                keep += 1;
+            }
+            all_cells.Resize(keep);
             g_iTotalCollected = all_cells.Length;
-            all_cells.SortCustom(SortFlow);
             all_cells.GetArray(0,cell,sizeof(Cell));
             g_GuideCells.PushArray(cell);
             g_iLoop = 1;
+            g_bFrameFirst = false;
         }
         case STAGE_FIX:
         {
             if (all_cells==null)
             {
                 g_iPrepStage = STAGE_NONE;
+                g_bMapFail = true;
                 return;
             }
             while (all_cells.Length>1 && g_iLoop>=0 && g_iLoop<all_cells.Length)
             {
-                if (frame_budget_exceeded()) { budget_spent = true; break; }
+                if (!g_bFrameFirst && frame_budget_exceeded()) { budget_spent = true; break; }
+                g_bFrameFirst = false;
                 all_cells.GetArray(g_iLoop,cell,sizeof(Cell));
                 all_cells.GetArray(g_iLoop-1,cell_before,sizeof(Cell));
                 if (!cell_connected(cell_before,cell) && !twopos_traversable(cell_before.center,cell.center))
@@ -1671,11 +1836,13 @@ void OnFramePrep(int id)
             if (all_cells==null || g_GuideCells==null)
             {
                 g_iPrepStage = STAGE_NONE;
+                g_bMapFail = true;
                 return;
             }
             while (g_iLoop<all_cells.Length)
             {
-                if (frame_budget_exceeded()) { budget_spent = true; break; }
+                if (!g_bFrameFirst && frame_budget_exceeded()) { budget_spent = true; break; }
+                g_bFrameFirst = false;
                 all_cells.GetArray(g_iLoop,cell,sizeof(Cell));
                 guide_add_cell(g_GuideCells,cell);
                 g_iLoop += 1;
@@ -1687,6 +1854,8 @@ void OnFramePrep(int id)
                 {
                     delete g_GuideCells;
                     g_iPrepStage = STAGE_NONE;
+                    g_bMapFail = true;
+                    beams_cooldown_reset(_,true); // drop queued requests
                     return;
                 }
                 if (g_bFoundRescueVehicle)
@@ -1726,7 +1895,8 @@ void OnFramePrep(int id)
 
                 while (navArea_curr != Address_Null)
                 {
-                    if (frame_budget_exceeded()) { budget_spent = true; break; }
+                    if (!g_bFrameFirst && frame_budget_exceeded()) { budget_spent = true; break; }
+                    g_bFrameFirst = false;
                     bool found = false;
                     flow_best = flow_curr;
                     bool best_steep = false;
@@ -1821,27 +1991,16 @@ void OnFramePrep(int id)
             {
                 while (g_iLoop<(g_GuideCells.Length-1))
                 {
-                    if (frame_budget_exceeded()) { budget_spent = true; break; }
+                    if (!g_bFrameFirst && frame_budget_exceeded()) { budget_spent = true; break; }
+                    g_bFrameFirst = false;
                     g_GuideCells.GetArray(g_iLoop+1,cell_after,sizeof(Cell));
                     g_GuideCells.GetArray(g_iLoop,cell,sizeof(Cell));
                     g_GuideCells.GetArray(g_iLoop-1,cell_before,sizeof(Cell));
-                    //if ( !midpoint_valid_ground(cell.center,cell_after.center) )
-                    //{
-                    //    if (valid_ground(cell.center) && valid_ground(cell_after.center) && LOS_rescue_cheap(cell.center,cell_after.center,pos,true)) // grounded LOS rescue
-                    //    {
-                    //        g_GuideCells.ShiftUp(g_iLoop+1);
-                    //        cell.center = pos;
-                    //        cell.flow = (cell.flow+cell_after.flow)/2.0;
-                    //        g_GuideCells.SetArray(g_iLoop+1,cell,sizeof(Cell));
-                    //        //g_iLoop += 1;
-                    //        continue;
-                    //    }
-                    //}
 
-                    if (triple_valid_ground(cell_before.center,cell_after.center) &&
-                        twopos_traversable(cell_before.center,cell.center,_,_,false) &&
-                        twopos_traversable(cell.center,cell_after.center,_,_,false) &&
-                        twopos_traversable(cell_before.center,cell_after.center) )
+                    if ( twopos_traversable(cell_before.center,cell_after.center) &&
+                         triple_valid_ground(cell_before.center,cell_after.center) &&
+                         twopos_traversable(cell_before.center,cell.center,_,_,false) &&
+                         twopos_traversable(cell.center,cell_after.center,_,_,false) )
                     {
                         g_GuideCells.Erase(g_iLoop); // Erase cells with guaranteed mutual LOS
                         g_iErased += 1;
@@ -1849,7 +2008,7 @@ void OnFramePrep(int id)
                         continue;
                     }
                     
-                    if (!vecdiff_too_steep(cell_before.center,cell.center))
+                    if (g_iTighten<(g_GuideCells.Length*10) && !vecdiff_too_steep(cell_before.center,cell.center)) // Prevent 0-budget server hang
                     {
                         if (project_forward(cell_before.center,cell.center,cell_after.center,pos) && valid_ground(pos) && twopos_traversable(pos,cell_before.center) && twopos_traversable(pos,cell_after.center))
                         {
@@ -1891,8 +2050,6 @@ void OnFramePrep(int id)
             
         }
     }
-
-    //int now_stage = g_iPrepStage;
     
     if (!budget_spent) g_iPrepStage += 1;
 
@@ -1900,32 +2057,32 @@ void OnFramePrep(int id)
     {
         if (budget_spent || frame_budget_exceeded())
         {
-            newframe = true;
-            RequestFrame(OnFramePrep,id);
             float dt = (GetEngineTime()-g_tFrameStart);
-            // if (dt*1000.0>g_hCvarBudget.FloatValue)
-            // {
-            //     LogMessage("Stage %d used %f/%f ms", now_stage, dt*1000.0, g_hCvarBudget.FloatValue);
-            // }
             g_fPrepTotalTime += dt;
         }
         else
         {
-            OnFramePrep(id);
+            OnFramePrep();
         }
         return;
     }
 
+    if (!g_GuideCells || g_GuideCells.Length<=0)
+    {
+        Guide_Cleanup();
+        g_bMapFail = true;
+        return;
+    }
+
     guide_ready = true;
+    if (finale && !finale_stitched && should_stitch_finale()) stitch_finale(); 
     beams_cooldown_reset(); // reset cooldowns but not requests to draw
     delete allAreas;
     delete all_cells;
     g_fPrepTotalTime += (GetEngineTime()-g_tFrameStart);
     LogMessage("%d cells: %d collected %d erased %d tighten %d blocked (%f ms %d frames)",
     g_GuideCells.Length, g_iTotalCollected, g_iErased, g_iTighten, g_iNavBlocked, g_fPrepTotalTime*1000.0, g_iPrepFrames);
-    KillCurrentPrep();
     if (finale && finale_stitched && finale_rescue && g_hCvarFinaleAuto.BoolValue) Guide_All_Clients();
-    else Timer_CheckRequests(null); // Draw beams immediately for pending clients
 }
 
 // Look for closest survivor ladder manually, very expensive. Output cell_ladder
@@ -1934,7 +2091,7 @@ stock bool try_ladder(float flow_curr,float pos_curr[3],Cell cell_ladder,bool fl
     if (elevator_available) return false; // ladder native already tried
     int entity = INVALID_ENT_REFERENCE;
     int closest = -1;
-    static float mins[3],maxs[3],pos_temp[3],pos_best[3];
+    static float mins[3],maxs[3],pos_temp[3],pos_best[3],origin[3];
     float best_dist = -1.0;
     float flow_best = -1.0;
     float flow_temp;
@@ -1944,14 +2101,15 @@ stock bool try_ladder(float flow_curr,float pos_curr[3],Cell cell_ladder,bool fl
     {
         int team = GetEntProp(entity, Prop_Send, "m_iTeamNum");
         if (team!=0 && team!=TEAM_SURVIVOR) continue;
-        GetEntPropVector(entity, Prop_Send, "m_vecMaxs", maxs);
+        GetEntPropVector(entity, Prop_Data, "m_vecAbsOrigin", origin);
+        GetEntPropVector(entity, Prop_Send, "m_vecMaxs", maxs); AddVectors(origin,maxs,maxs);
         float dist = GetVectorDistance(pos_curr,maxs,true);
         if (best_dist<0.0 || dist<best_dist)
         {
             closest = entity;
             best_dist = dist;
         }
-        GetEntPropVector(entity, Prop_Send, "m_vecMins", mins);
+        GetEntPropVector(entity, Prop_Send, "m_vecMins", mins); AddVectors(origin,mins,mins);
         dist = GetVectorDistance(pos_curr,mins,true);
         if (best_dist<0.0 || dist<best_dist)
         {
@@ -1967,6 +2125,8 @@ stock bool try_ladder(float flow_curr,float pos_curr[3],Cell cell_ladder,bool fl
         {
             if (i_nav==0) GetEntPropVector(closest, Prop_Send, "m_vecMaxs", pos_temp);
             else GetEntPropVector(closest, Prop_Send, "m_vecMins", pos_temp);
+            GetEntPropVector(closest, Prop_Data, "m_vecAbsOrigin", origin);
+            AddVectors(origin,pos_temp,pos_temp);
             Address adjArea = L4D_GetNearestNavArea(pos_temp,500.0,true,false,false,TEAM_SURVIVOR);
             if (adjArea == Address_Null) continue;
             flow_temp = L4D2Direct_GetTerrorNavAreaFlow(adjArea);
@@ -2017,6 +2177,7 @@ void stitch_finale()
 {
     if (!enable || finale_stitched) return;
     if (g_GuideCells == null || g_GuideCells.Length<=0 || RescueVehicleCells == null || RescueVehicleCells.Length<=0) return;
+    ResetDraw(); // guide cells are about to change, restart any beams being prepared
     static Cell cell, cell2;
     g_GuideCells.GetArray(g_GuideCells.Length-1,cell2,sizeof(Cell));
 
@@ -2187,8 +2348,7 @@ stock bool explore_stitch(ArrayList cells, int &i_start, int max_steps = 50)
     if (ConAdj==null) ConAdj = new ArrayList(sizeof(NavConnection));
     if (AdjNN==null) AdjNN = new ArrayList(); // nearest neighbor explore for dips in flow when about to climb a ladder
     
-    if (explored==null) explored = new ArrayList();
-    else explored.Clear();
+    ResetExplored();
 
     cells.GetArray(i_start-1,cell,sizeof(Cell));
     static float pos_curr[3], pos_temp[3], pos_best[3];
@@ -2214,8 +2374,7 @@ stock bool explore_stitch(ArrayList cells, int &i_start, int max_steps = 50)
             ConAdj.GetArray(i,nav_connection,sizeof(NavConnection));
             if (nav_connection.navArea == Address_Null || nav_connection.connectiontype <= CONNECTED_NOT) continue;
             if (nav_connection.navArea == navArea_curr) continue;
-            if (explored.FindValue(nav_connection.navArea)>=0) continue;
-            explored.Push(nav_connection.navArea);
+            if (IsExplored(nav_connection.navArea)) continue;
             if (blocked_available && L4D_NavArea_IsBlocked(nav_connection.navArea,TEAM_SURVIVOR,true)) continue;
             flow_temp = L4D2Direct_GetTerrorNavAreaFlow(nav_connection.navArea);
             int count2 = navArea_ladder_navAreas(nav_connection.navArea,AdjNN,TEAM_SURVIVOR); // ladder intervention. flow dips when stepping onto ladder navmeshes...
@@ -2234,7 +2393,7 @@ stock bool explore_stitch(ArrayList cells, int &i_start, int max_steps = 50)
             }
             if (flow_temp<flow_curr) continue;
             L4D_GetNavAreaCenter(nav_connection.navArea,pos_temp);
-            LiftFromGround(pos_temp);
+            LiftFromGround(pos_temp,false);
             dz = pos_temp[2] - pos_curr[2];
             bool steep = nav_connection.connectiontype == CONNECTED_ADJACENT && nav_too_steep(navArea_curr,nav_connection.navArea);
             if (found && steep)
@@ -2260,6 +2419,7 @@ stock bool explore_stitch(ArrayList cells, int &i_start, int max_steps = 50)
         
         if (found)
         {
+            MoveAboveWater(pos_best);
             cell.flow = flow_best;
             cell.navArea = navArea_best;
             cell.center = pos_best;
@@ -2336,14 +2496,17 @@ void guide_add_cell(ArrayList cells, Cell cell, bool check_ladder = true)
         int ladder = ladder_from_to(cell_prev.navArea,cell.navArea); // won't return anything if l4dhooks is not updated
         if (ladder>0)
         {
-            static float pos1[3],pos2[3];
+            static float origin[3],pos1[3],pos2[3];
+            GetEntPropVector(ladder, Prop_Data, "m_vecAbsOrigin", origin);
             GetEntPropVector(ladder, Prop_Send, "m_vecMaxs", pos1);
             GetEntPropVector(ladder, Prop_Send, "m_vecMins", pos2);
+            AddVectors(origin,pos1,pos1);
+            AddVectors(origin,pos2,pos2);
             SortTwoVectorsClosest(cell_prev.center,pos1,pos2);
             if (!navmesh_xy_too_far(cell_prev.navArea,pos1) && !navmesh_xy_too_far(cell.navArea,pos2))
             {
-                navmesh_clip(cell_prev.navArea,pos1); MoveAboveWater(pos1);
-                navmesh_clip(cell.navArea,pos2); MoveAboveWater(pos2);
+                navmesh_clip(cell_prev.navArea,pos1); LiftFromGround(pos1);
+                navmesh_clip(cell.navArea,pos2); LiftFromGround(pos2);
 
                 static Cell cell_ladder;
                 
@@ -2374,15 +2537,40 @@ void guide_add_cell(ArrayList cells, Cell cell, bool check_ladder = true)
     if (prev2) cells.GetArray(cells.Length-2,cell_prev2,sizeof(Cell));
 
     bool LOS = twopos_traversable(cell.center,cell_prev.center);
-    if (!LOS) // Try lifting cells
+    if (!LOS)
     {
+        // Try opposing-navmesh-clip-method
+        if (elevator_available && cell.navArea!=Address_Null && cell_prev.navArea!=Address_Null)
+        {
+            static Cell cell_after_prev,cell_before_new;
+            cell_after_prev = cell_prev;
+            navmesh_clip(cell.navArea,cell_after_prev.center,false); // move into edge of new navmesh, no GetZ
+            navmesh_clip(cell_prev.navArea,cell_after_prev.center); // clip back into old navmesh
+            LiftFromGround(cell_after_prev.center);
+            if (twopos_traversable(cell_prev.center,cell_after_prev.center))
+            {
+                cell_before_new = cell;
+                navmesh_clip(cell_prev.navArea,cell_before_new.center,false);
+                navmesh_clip(cell.navArea,cell_before_new.center);
+                LiftFromGround(cell_before_new.center);
+                if (twopos_traversable(cell_after_prev.center,cell_before_new.center) && twopos_traversable(cell_before_new.center,cell.center))
+                {
+                    cells.PushArray(cell_after_prev);
+                    cells.PushArray(cell_before_new);
+                    cells.PushArray(cell);
+                    return;
+                }
+            }
+        }
+
+        // Try lifting cells
         static Cell cell_lifted;
-        cell_lifted = cell; LiftFromGround(cell_lifted.center,false);
+        cell_lifted = cell; LiftFromGround(cell_lifted.center);
         LOS = twopos_traversable(cell_lifted.center,cell_prev.center);
         if (LOS) cell = cell_lifted;
         else
         {
-            cell_lifted = cell_prev; LiftFromGround(cell_lifted.center,false);
+            cell_lifted = cell_prev; LiftFromGround(cell_lifted.center);
             if (twopos_traversable(cell_lifted.center,cell.center) && ( !prev2 || twopos_traversable(cell_lifted.center,cell_prev2.center) ) )
             {
                 cell_prev = cell_lifted;
@@ -2394,7 +2582,7 @@ void guide_add_cell(ArrayList cells, Cell cell, bool check_ladder = true)
     
     if (LOS)
     {
-        if (prev2 && triple_valid_ground(cell_prev2.center,cell.center) && twopos_traversable(cell.center,cell_prev2.center))
+        if (prev2 && twopos_traversable(cell.center,cell_prev2.center) && triple_valid_ground(cell_prev2.center,cell.center))
             cells.SetArray(cells.Length-1,cell,sizeof(Cell));
         else 
             cells.PushArray(cell);
@@ -2589,7 +2777,7 @@ bool cell_rescue(ArrayList cells, Cell cell_old, Cell cell_new, Cell cell_prev2,
             if (cell.flow>=cell_new.flow) cell.flow = (cell_old.flow + cell_new.flow)/2.0;
             cell.navArea = Address_Null;
             cell.center = pos_candidate;
-            if (prev2 && triple_valid_ground(cell_prev2.center,cell.center) && twopos_traversable(cell.center,cell_prev2.center))
+            if (prev2 && twopos_traversable(cell.center,cell_prev2.center) && triple_valid_ground(cell_prev2.center,cell.center))
                 cells.SetArray(cells.Length-1,cell,sizeof(Cell));
             else
                 cells.PushArray(cell);
@@ -2689,7 +2877,7 @@ stock float beams_cooldown(int client)
 {
     if (g_PlayerTime[client].t_game<=0.0 || g_PlayerTime[client].t_cooldown<=0.0) return -1.0;
     float dt;
-    if (g_hCvarCooldown.FloatValue>0.0 && !g_CellRequests[client].whitelist)
+    if (g_hCvarCooldown.FloatValue>0.0 && !g_Requests[client].whitelist)
     {
         dt = g_PlayerTime[client].t_cooldown<g_hCvarCooldown.FloatValue ? g_hCvarCooldown.FloatValue : g_PlayerTime[client].t_cooldown;
     }
@@ -2716,19 +2904,15 @@ void beams_cooldown_reset(const int client = -1, bool request = false)
     while (i<=MaxClients)
     {
         g_PlayerTime[i].t_game = -1.0;
-        if (request) g_CellRequests[i].duration = -1.0;
+        if (request) ClearRequest(i);
         if (i==client) break;
         i += 1;
     }
-}
-
-int SortFlow(int index1, int index2, Handle array, Handle hndl)
-{
-    float flow1 = view_as<ArrayList>(array).Get(index1,0);
-    float flow2 = view_as<ArrayList>(array).Get(index2,0);
-    if (flow1 > flow2) return 1;
-    else if (flow1 < flow2) return -1;
-    return 0;
+    if (request && client<0)
+    {
+        ProcessOrder.Clear();
+        ResetDraw();
+    }
 }
 
 // Test if it's possible to travel to cell position from given position
@@ -2776,7 +2960,7 @@ bool TraceFilterStatic(int entity, int contentsMask)
     }
     if (entity > 0 && entity <= MaxClients) return false;
     static char class[32];
-    GetEntityClassname(entity,class,sizeof(class));
+    if (!GetEntityClassname(entity,class,sizeof(class))) return false;
     //LogMessage("TraceFilterStatic hit %d %s", entity, class);
     switch (class[0])
     {
@@ -2789,7 +2973,31 @@ bool TraceFilterStatic(int entity, int contentsMask)
             //g_bHitLadder = strncmp(class,"func_simpleladder",17,false)==0;
         }
     }
-    return false;
+    return hit_infected_walls() && infected_breakable(entity,class);
+}
+
+// Should traces treat walls only infected can break as solid? Only while beams for a survivor are prepared (OnFrameDraw).
+bool hit_infected_walls()
+{
+    return g_bDrawTrace && g_iDetourTeam==TEAM_SURVIVOR;
+}
+
+// Can only infected break entity? m_breakableType: 0 everyone, 1 all infected, 2 only tanks.
+bool infected_breakable(int entity, const char[] class)
+{
+    if (strncmp(class,"func_breakable",14,false)==0) return GetEntProp(entity,Prop_Data,"m_breakableType")!=0;
+    return g_bL4D2 && strcmp(class,"prop_wall_breakable",false)==0; // survivors can't break these
+}
+
+// Is the way from pos1 to pos2 blocked by something only infected can break? Needs hit_infected_walls().
+bool infected_wall_between(float pos1[3], float pos2[3])
+{
+    if (twopos_traversable(pos1,pos2)) return false;
+    int entity = TR_GetEntityIndex();
+    if (entity<=MaxClients || !IsValidEntity(entity)) return false; // world, or a client
+    static char class[32];
+    if (!GetEntityClassname(entity,class,sizeof(class))) return false;
+    return infected_breakable(entity,class);
 }
 
 bool TraceFilterNoClients(int entity, int contentsMask)
@@ -2951,21 +3159,7 @@ stock int GetNavConnections(Address navArea, ArrayList conList, int team = TEAM_
                     #endif
                     continue;
                 }
-                switch (filter)
-                {
-                    case CON_KEEP_FORWARD:
-                    {
-                        if (!adjacent_connected(navArea,adjArea)) continue;
-                    }
-                    case CON_KEEP_BACKWARD:
-                    {
-                        if (!adjacent_connected(adjArea,navArea)) continue;
-                    }
-                    default: // CON_KEEP_ALL
-                    {
-                        if (!adjacent_connected(navArea,adjArea) && !adjacent_connected(adjArea,navArea)) continue;
-                    }
-                }
+                if (filter==CON_KEEP_BACKWARD && !adjacent_connected(adjArea,navArea)) continue;
                 nav_connection.navArea = adjArea;
                 nav_connection.connectiontype = CONNECTED_ADJACENT;
                 conList.PushArray(nav_connection);
@@ -3019,16 +3213,9 @@ stock bool navArea_connected(Address from, Address to, int team = TEAM_SURVIVOR)
 {
     if (from == Address_Null || to == Address_Null) return false;
     if (from == to) return true;
+    if (adjacent_connected(from,to) && !navmesh_adjacent_too_far(from,to)) return true; // common case first
     if (elevator_from_to(from,to)>0) return true;
-    if (ladder_from_to(from,to,team)>0) return true;
-    if (navmesh_adjacent_too_far(from,to))
-    {
-        #if DEBUG>1
-            LogMessage("navmesh_adjacent_too_far %d -> %d", from, to);
-        #endif
-        return false;
-    }
-    return adjacent_connected(from,to);
+    return ladder_from_to(from,to,team)>0;
 }
 
 // Check if from -> to is connected adjacently
@@ -3068,7 +3255,7 @@ stock int ladder_from_to(Address from, Address to, int team = TEAM_SURVIVOR, boo
                 if (verify) // verify classname
                 {
                     static char class[32];
-                    GetEntityClassname(ladder,class,sizeof(class));
+                    if (!GetEntityClassname(ladder,class,sizeof(class))) continue;
                     if (strcmp(class,"func_simpleladder",false)!=0) continue;
                 }
                 int team_ladder = GetEntProp(ladder, Prop_Send, "m_iTeamNum");
@@ -3097,17 +3284,18 @@ stock int navArea_ladder_navAreas(Address from, ArrayList navList, int team = TE
         if (verify) // verify classname
         {
             static char class[32];
-            GetEntityClassname(ladder,class,sizeof(class));
+            if (!GetEntityClassname(ladder,class,sizeof(class))) continue;
             if (strcmp(class,"func_simpleladder",false)!=0) continue;
         }
         int team_ladder = GetEntProp(ladder, Prop_Send, "m_iTeamNum");
         if (team_ladder!=0 && team_ladder!=team) continue;
-        static float pos1[3],pos2[3];
-        GetEntPropVector(ladder, Prop_Send, "m_vecMaxs", pos1);
-        GetEntPropVector(ladder, Prop_Send, "m_vecMins", pos2);
+        static float pos1[3],pos2[3],origin[3];
+        GetEntPropVector(ladder, Prop_Data, "m_vecAbsOrigin", origin);
+        GetEntPropVector(ladder, Prop_Send, "m_vecMaxs", pos1); AddVectors(origin,pos1,pos1);
+        GetEntPropVector(ladder, Prop_Send, "m_vecMins", pos2); AddVectors(origin,pos2,pos2);
         SortTwoVectorsClosest(start,pos1,pos2);
         if (navmesh_xy_too_far(from,pos1)) continue;
-        Address to = L4D_GetNearestNavArea(pos2,500.0,true,false,false,TEAM_SURVIVOR);
+        Address to = L4D_GetNearestNavArea(pos2,500.0,true,false,false,team);
         #if DEBUG>1
         LogMessage("navArea_ladder_navAreas %d -> %d", from, to);
         #endif
@@ -3160,7 +3348,7 @@ stock int NavArea_GetElevator(const Address from)
     int elevator = L4D_NavArea_GetElevator(from);
     if (elevator<=0 || !IsValidEntity(elevator)) return -1;
     static char class[16];
-    GetEntityClassname(elevator,class,sizeof(class));
+    if (!GetEntityClassname(elevator,class,sizeof(class))) return -1;
     if (strcmp(class,"func_elevator",false)==0) return elevator;
     return -1;
 }
@@ -3180,6 +3368,7 @@ stock bool navArea_escape(Address navArea)
 // Acknowledge navmesh change. Ptg must be recalculated after NAV_COOLDOWN. If recompute, recalculate without cooldown.
 stock void NavChanged(bool recompute = false)
 {
+    g_bMapFail = false;
     bool stitched = guide_ready && finale_stitched;
     t_finale_auto = -1.0;
     Guide_Cleanup();
@@ -3187,7 +3376,6 @@ stock void NavChanged(bool recompute = false)
     if (recompute) t_nav = t_nav - NAV_COOLDOWN + 0.1;
     if (!PTG_Allowed() || timer_nav != null) return;
     if (finale && finale_rescue && stitched && g_hCvarFinaleAuto.BoolValue) Guide_All_Clients();
-    else timer_nav = CreateTimer( recompute ? 0.1 : NAV_COOLDOWN , Timer_CheckRequests, _, TIMER_FLAG_NO_MAPCHANGE );
 }
 
 // return true if given flow value is better than old value. increasing=true if better is bigger.
@@ -3199,7 +3387,7 @@ stock bool flow_better(const float flow_new, const float flow_old, const bool in
 
 stock bool IsValidClient(int client, bool replaycheck = true)
 {
-	if (client<1 || client>MaxClients) return false;
+	if (client<=0 || client>MaxClients) return false;
 	if (!IsClientInGame(client)) return false;
 	if (replaycheck)
 	{
@@ -3305,7 +3493,7 @@ bool TraceFilterWater(int entity, int ContentsMask, bool dynamic)
     if (entity==0) return true;
     if (!dynamic) return false;
     static char class[16];
-	GetEntityClassname(entity,class,sizeof(class));
+	if (!GetEntityClassname(entity,class,sizeof(class))) return false;
     if (strncmp(class,"func_water",10,false)==0) return true;
     return false;
 }
@@ -3325,7 +3513,41 @@ stock bool L4D_SurvivorNearDeath(const int client)
     return GetEntProp(client, Prop_Send, "m_isGoingToDie")>0;
 }
 
-stock bool IsValidEntRef(const int ref)
+/////////////////////////////////////////////////////////////////
+
+// Explored cache
+
+static ArrayList explored;
+static int explored_min = -1;
+static int explored_max = -1;
+
+// Check if navArea was explored. if add is true, mark as explored after checking
+stock bool IsExplored(Address navArea, bool add = true)
 {
-	return ref && ref!=INVALID_ENT_REFERENCE && EntRefToEntIndex(ref) != INVALID_ENT_REFERENCE;
+    if (navArea==Address_Null) return false;
+    int id = L4D_GetNavAreaID(navArea);
+    int length = explored.Length;
+    if (length>0 && explored_min <= id <= explored_max)
+    {
+        if (explored.FindValue(id)>=0) return true;
+        if (add) explored.Push(id);
+        return false;
+    }
+    if (add)
+    {
+        if (length<=0 || id<explored_min) explored_min = id;
+        if (length<=0 || id>explored_max) explored_max = id;
+        explored.Push(id);
+    }
+    return false;
 }
+
+stock void ResetExplored()
+{
+    if (explored!=null) explored.Clear();
+    else explored = new ArrayList();
+    explored_min = -1;
+    explored_max = -1;
+}
+
+//////////////////////////////////////////////////////////////
