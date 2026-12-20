@@ -78,7 +78,7 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
     헌터가 생존자를 덮치는 동안 헌터의 위치와 속도를 생존자에 맞춰 어긋나 보이지 않게 합니다.
 
 14. [l4d2_idle_command_fix](/plugins/rainy/l4d2_idle_command_fix/)  
-    유휴 명령 미인식 문제를 고칩니다.
+    유휴 명령 미인식 문제를 고치고, 빈 슬롯이 없으면 유휴를 차단합니다.
 
 15. [l4d2_idle_reload_on_all_weapons](/plugins/rainy/l4d2_idle_reload_on_all_weapons/)  
     모든 무기에서 유휴 장전이 가능하도록 합니다.

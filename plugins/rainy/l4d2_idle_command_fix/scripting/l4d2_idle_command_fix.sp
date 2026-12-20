@@ -3,6 +3,7 @@
 
 #include <sourcemod>
 #include <left4dhooks>
+#include <hxlib>
 
 ConVar g_hConVarIdleSolo;
 ConVar g_hConVarIdleMessage;
@@ -14,8 +15,8 @@ public Plugin myinfo =
 {
     name        = "L4D2 Idle Command Fix",
     author      = "Rainy",
-    description = "유휴 명령 미인식 문제를 고칩니다.",
-    version     = "1.0.1",
+    description = "유휴 명령 미인식 문제를 고치고, 빈 슬롯이 없으면 유휴를 차단합니다.",
+    version     = "1.1.0",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_idle_command_fix"
 };
 
@@ -97,6 +98,12 @@ Action Cmd_ForceIdle(int client, int args)
         PrintToChatAll("%t", "Idle Message", client);
     g_fUseAllowTime[client] = GetEngineTime() + g_hConVarCooldownTime.FloatValue;
     return Plugin_Handled;
+}
+
+// 빈 슬롯이 없으면 유휴 봇을 만들지 못해 캐릭터가 사라진다
+public Action OnGoAwayFromKeyboard(int client)
+{
+    return GetClientCount(false) < MaxClients ? Plugin_Continue : Plugin_Handled;
 }
 
 int GetAliveSurvivorCount()

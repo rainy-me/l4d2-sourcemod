@@ -3,7 +3,6 @@
 
 #include <sourcemod>
 #include <left4dhooks>
-#include <hxlib>
 #include <multicolors>
 
 #define ADMINS_FILE "ems/admin system/admins.txt"
@@ -35,7 +34,7 @@ public Plugin myinfo =
     name        = "L4D2 Hard X System",
     author      = "Rainy",
     description = "특수 감염자의 수와 리스폰 간격을 레벨로 조절합니다.",
-    version     = "1.1.1",
+    version     = "1.1.2",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_hard_x_system"
 };
 
@@ -223,12 +222,6 @@ public void L4D_OnFirstSurvivorLeftSafeArea_Post(int client)
 void Timer_PrintActivation(Handle timer)
 {
     PrintActivation();
-}
-
-// 빈 슬롯이 없으면 유휴 봇을 만들지 못해 캐릭터가 사라진다
-public Action OnGoAwayFromKeyboard(int client)
-{
-    return GetClientCount(false) < MaxClients ? Plugin_Continue : Plugin_Handled;
 }
 
 Action Cmd_Hard(int client, int args)
