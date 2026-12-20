@@ -15,12 +15,17 @@
     {
         "#format"   "{1:d}"
         "en"        "!hardl <type[,type...]> <0 ~ {1} | reset> - Set the limit of special infected.\n!hardl reset - Reset all limits.\ntype: boomer, charger, hunter, jockey, smoker, spitter (e.g. hunter,charger)"
-        "ko"        "!hardl <종류[,종류...]> <0 ~ {1} | reset> - 특수 감염자의 제한을 설정합니다.\n!hardl reset - 모든 제한을 초기화합니다.\n종류: boomer, charger, hunter, jockey, smoker, spitter (예: hunter,charger)"
+        "ko"        "!hardl <종류[,종류...]> <0 ~ {1} | reset> - 특좀의 제한을 설정합니다.\n!hardl reset - 모든 제한을 초기화합니다.\n종류: boomer, charger, hunter, jockey, smoker, spitter (예: hunter,charger)"
     }
     "Respawn Usage"
     {
         "en"    "!hardr <seconds | reset> - Set the special infected respawn interval (1 or more).\nreset: 20 at level 6 or lower, 15 at level 7 or higher."
-        "ko"    "!hardr <초 | reset> - 특수 감염자의 리스폰 간격을 설정합니다 (1 이상).\nreset: 레벨 6 이하는 20초, 레벨 7 이상은 15초."
+        "ko"    "!hardr <초 | reset> - 특좀의 리스폰 간격을 설정합니다 (1 이상).\nreset: 레벨 6 이하는 20초, 레벨 7 이상은 15초."
+    }
+    "Aggressive Usage"
+    {
+        "en"    "!harda <on | off> - Turn aggressive special infected on or off."
+        "ko"    "!harda <on | off> - 특좀의 공격적 행동을 켜거나 끕니다."
     }
     "Hard Off"
     {
@@ -34,9 +39,9 @@
     }
     "Activation"
     {
-        "#format"   "{1:s},{2:d},{3:s},{4:s}"
-        "en"        "{green}★ {olive}{1} {default}Hard {lightgreen}{2}{3}{4}"
-        "ko"        "{green}★ {olive}{1} {default}Hard {lightgreen}{2}{3}{4}"
+        "#format"   "{1:s},{2:d},{3:s},{4:s},{5:s}"
+        "en"        "{green}★ {olive}{1} {default}Hard {lightgreen}{2}{3}{4}{5}"
+        "ko"        "{green}★ {olive}{1} {default}Hard {lightgreen}{2}{3}{4}{5}"
     }
     "Custom Limits"
     {
@@ -48,6 +53,11 @@
         "#format"   "{1:d}"
         "en"        " {default}(respawn {lightgreen}{1}{default}s)"
         "ko"        " {default}(리스폰 {lightgreen}{1}{default}초)"
+    }
+    "Custom Aggressive"
+    {
+        "en"    " {default}(aggressive)"
+        "ko"    " {default}(공격적)"
     }
     "Slots Warning"
     {
@@ -72,5 +82,15 @@
         "#format"   "{1:d}"
         "en"        "Respawn interval {lightgreen}{1}{default}s {olive}(default)"
         "ko"        "리스폰 간격 {lightgreen}{1}{default}초 {olive}(기본값)"
+    }
+    "Aggressive On"
+    {
+        "en"    "Aggressive specials {lightgreen}ON"
+        "ko"    "공격적 특좀 {lightgreen}켜짐"
+    }
+    "Aggressive Off"
+    {
+        "en"    "Aggressive specials {olive}OFF (default)"
+        "ko"    "공격적 특좀 {olive}꺼짐 (기본값)"
     }
 }

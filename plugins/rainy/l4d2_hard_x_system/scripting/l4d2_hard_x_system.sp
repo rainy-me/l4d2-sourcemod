@@ -15,7 +15,8 @@ enum
 {
     CMD_HARD,
     CMD_LIMIT,
-    CMD_RESPAWN
+    CMD_RESPAWN,
+    CMD_AGGRESSIVE
 };
 
 // 디렉터가 묻는 키는 이름 + "Limit" (HunterLimit)
@@ -28,13 +29,14 @@ char   g_sPath[PLATFORM_MAX_PATH];
 int    g_iLevel;               // 0이면 꺼짐
 int    g_iLimits[SI_COUNT];    // -1이면 GetBaseLimit() 값
 int    g_iRespawn;             // 0이면 레벨 기준 기본값 (6 이하 20, 7 이상 15)
+bool   g_bAggressive;          // cm_AggressiveSpecials. 꺼져 있으면 디렉터 기본값
 
 public Plugin myinfo =
 {
     name        = "L4D2 Hard X System",
     author      = "Rainy",
-    description = "특수 감염자의 수와 리스폰 간격을 레벨로 조절합니다.",
-    version     = "1.1.2",
+    description = "하드 모드를 적용합니다.",
+    version     = "1.2.0",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_hard_x_system"
 };
 
@@ -52,6 +54,7 @@ public void OnPluginStart()
     RegConsoleCmd("sm_hard", Cmd_Hard, "Set the hard level.");
     RegConsoleCmd("sm_hardl", Cmd_Limit, "Set the limit of special infected.");
     RegConsoleCmd("sm_hardr", Cmd_Respawn, "Set the special infected respawn interval.");
+    RegConsoleCmd("sm_harda", Cmd_Aggressive, "Turn aggressive special infected on or off.");
 }
 
 void ConVarChanged_GameMode(ConVar convar, const char[] oldValue, const char[] newValue)
@@ -84,6 +87,8 @@ void LoadSettings()
         if (respawn >= 1)
             g_iRespawn = respawn;
 
+        g_bAggressive = kv.GetNum("aggressive") != 0;
+
         for (int i = 0; i < SI_COUNT; i++)
         {
             int limit = kv.GetNum(g_sNames[i], -1);
@@ -100,6 +105,8 @@ void SaveSettings()
     kv.SetNum("level", g_iLevel);
     if (g_iRespawn != 0)
         kv.SetNum("respawn", g_iRespawn);
+    if (g_bAggressive)
+        kv.SetNum("aggressive", 1);
 
     for (int i = 0; i < SI_COUNT; i++)
     {
@@ -150,6 +157,14 @@ Action OverrideScriptValue(const char[] key, any &retVal, bool isFloat)
     else if (StrEqual(key, "cm_SpecialRespawnInterval"))
     {
         value = GetRespawnInterval();
+    }
+    else if (StrEqual(key, "cm_AggressiveSpecials"))
+    {
+        // 꺼져 있으면 응답하지 않고 디렉터 기본값에 맡긴다
+        if (!g_bAggressive)
+            return Plugin_Continue;
+
+        value = 1;
     }
     else
     {
@@ -239,6 +254,11 @@ Action Cmd_Respawn(int client, int args)
     return HandleCommand(client, args, CMD_RESPAWN);
 }
 
+Action Cmd_Aggressive(int client, int args)
+{
+    return HandleCommand(client, args, CMD_AGGRESSIVE);
+}
+
 Action HandleCommand(int client, int args, int type)
 {
     if (!g_bAllowed)
@@ -258,8 +278,10 @@ Action HandleCommand(int client, int args, int type)
             PrintInfo();
         else if (type == CMD_LIMIT)
             PrintLimits();
-        else
+        else if (type == CMD_RESPAWN)
             PrintRespawn();
+        else
+            PrintAggressive();
         return Plugin_Handled;
     }
 
@@ -273,8 +295,10 @@ Action HandleCommand(int client, int args, int type)
         OnHardCommand(client, args);
     else if (type == CMD_LIMIT)
         OnLimitCommand(client, args);
-    else
+    else if (type == CMD_RESPAWN)
         OnRespawnCommand(client, args);
+    else
+        OnAggressiveCommand(client, args);
     return Plugin_Handled;
 }
 
@@ -294,7 +318,8 @@ void OnHardCommand(int client, int args)
     {
         // 끌 때는 커스텀 제한도 전부 초기화
         ResetLimits();
-        g_iRespawn = 0;
+        g_iRespawn    = 0;
+        g_bAggressive = false;
         CPrintToChatAll("%t", "Hard Off Reset");
     }
     else
@@ -359,6 +384,23 @@ void OnRespawnCommand(int client, int args)
     SaveSettings();
 }
 
+void OnAggressiveCommand(int client, int args)
+{
+    char arg[16];
+    GetCmdArg(1, arg, sizeof(arg));
+
+    bool enable = StrEqual(arg, "on", false) || StrEqual(arg, "1");
+    if (args != 1 || (!enable && !StrEqual(arg, "off", false) && !StrEqual(arg, "0")))
+    {
+        CReplyToCommand(client, "%t", "Aggressive Usage");
+        return;
+    }
+
+    g_bAggressive = enable;
+    PrintAggressive();
+    SaveSettings();
+}
+
 // "a,b,c" -> 종류 비트마스크. 모르는 이름이 하나라도 있으면 0
 int ParseNames(const char[] text)
 {
@@ -402,20 +444,23 @@ void PrintActivation()
         return;
 
     // 덧붙는 문구도 받는 사람의 언어로 만들어야 해서 한 명씩 보낸다
-    char limits[64], respawn[64];
+    char limits[64], respawn[64], aggressive[64];
     for (int i = 1; i <= MaxClients; i++)
     {
         if (!IsClientInGame(i) || IsFakeClient(i))
             continue;
 
-        limits[0]  = '\0';
-        respawn[0] = '\0';
+        limits[0]     = '\0';
+        respawn[0]    = '\0';
+        aggressive[0] = '\0';
         if (HasCustomLimits())
             FormatEx(limits, sizeof(limits), "%T", "Custom Limits", i);
         if (g_iRespawn != 0)
             FormatEx(respawn, sizeof(respawn), "%T", "Custom Respawn", i, g_iRespawn);
+        if (g_bAggressive)
+            FormatEx(aggressive, sizeof(aggressive), "%T", "Custom Aggressive", i);
 
-        CPrintToChat(i, "%t", "Activation", g_sGameMode, g_iLevel, limits, respawn);
+        CPrintToChat(i, "%t", "Activation", g_sGameMode, g_iLevel, limits, respawn, aggressive);
     }
 }
 
@@ -438,6 +483,11 @@ void PrintLimits()
 void PrintRespawn()
 {
     CPrintToChatAll("%t", g_iRespawn == 0 ? "Respawn Interval Default" : "Respawn Interval", GetRespawnInterval());
+}
+
+void PrintAggressive()
+{
+    CPrintToChatAll("%t", g_bAggressive ? "Aggressive On" : "Aggressive Off");
 }
 
 bool IsListedInAdminsTxt(int client)

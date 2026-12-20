@@ -66,7 +66,7 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
    매달리는 중에 떨어져 사망한 생존자의 소생 불가 버그를 고칩니다.
 
 10. [l4d2_hard_x_system](/plugins/rainy/l4d2_hard_x_system/)  
-    특수 감염자의 수와 리스폰 간격을 레벨로 조절합니다.
+    하드 모드를 적용합니다.
 
 11. [l4d2_hide_idle_message](/plugins/rainy/l4d2_hide_idle_message/)  
     유휴 상태 메시지를 채팅창에 표시하지 않도록 합니다.
