@@ -30,7 +30,7 @@ char   g_sGameMode[32];
 char   g_sPath[PLATFORM_MAX_PATH];
 int    g_iLevel;               // 0이면 꺼짐
 int    g_iLimits[SI_COUNT];    // -1이면 GetBaseLimit() 값
-int    g_iRespawn;             // 0이면 레벨 기준 기본값 (6 이하 20, 7 이상 15)
+int    g_iRespawn;             // -1이면 레벨 기준 기본값 (6 이하 20, 7 이상 15)
 bool   g_bAggressive;          // cm_AggressiveSpecials. 꺼져 있으면 디렉터 기본값
 int    g_iCommonLimit;         // cm_CommonLimit. -1이면 디렉터 기본값
 
@@ -111,7 +111,7 @@ void SaveSettings()
 {
     KeyValues kv = new KeyValues("HardXSystem");
     kv.SetNum("level", g_iLevel);
-    if (g_iRespawn != 0)
+    if (g_iRespawn != -1)
         kv.SetNum("respawn", g_iRespawn);
     if (g_bAggressive)
         kv.SetNum("aggressive", 1);
@@ -129,7 +129,7 @@ void SaveSettings()
 
 void ResetCustomSettings()
 {
-    g_iRespawn     = 0;
+    g_iRespawn     = -1;
     g_bAggressive  = false;
     g_iCommonLimit = -1;
     for (int i = 0; i < SI_COUNT; i++)
@@ -234,7 +234,7 @@ int GetLimit(int index)
 
 int GetRespawnInterval()
 {
-    if (g_iRespawn != 0)
+    if (g_iRespawn != -1)
         return g_iRespawn;
     return g_iLevel <= 6 ? 20 : 15;
 }
@@ -397,7 +397,7 @@ void OnRespawnCommand(int client, int args)
     char arg[16];
     int  seconds;
     GetCmdArg(1, arg, sizeof(arg));
-    if (args != 1 || !ParseSetting(arg, 1, cellmax, 0, seconds))
+    if (args != 1 || !ParseSetting(arg, 1, cellmax, -1, seconds))
     {
         CReplyToCommand(client, "%t", "Respawn Usage");
         return;
@@ -493,7 +493,7 @@ void PrintActivation()
         suffix[0] = '\0';
         if (HasCustomLimits())
             Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Limits", i);
-        if (g_iRespawn != 0)
+        if (g_iRespawn != -1)
             Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Respawn", i, g_iRespawn);
         if (g_bAggressive)
             Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Aggressive", i);
@@ -522,7 +522,7 @@ void PrintLimits()
 
 void PrintRespawn()
 {
-    CPrintToChatAll("%t", g_iRespawn == 0 ? "Respawn Interval Default" : "Respawn Interval", GetRespawnInterval());
+    CPrintToChatAll("%t", g_iRespawn == -1 ? "Respawn Interval Default" : "Respawn Interval", GetRespawnInterval());
 }
 
 void PrintAggressive()
