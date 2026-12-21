@@ -78,7 +78,7 @@ void ReadGameMode()
 
 void LoadSettings()
 {
-    ResetLimits();
+    ResetCustomSettings();
 
     KeyValues kv = new KeyValues("HardXSystem");
     if (kv.ImportFromFile(g_sPath))
@@ -127,8 +127,10 @@ void SaveSettings()
     delete kv;
 }
 
-void ResetLimits()
+void ResetCustomSettings()
 {
+    g_iRespawn     = 0;
+    g_bAggressive  = false;
     g_iCommonLimit = -1;
     for (int i = 0; i < SI_COUNT; i++)
         g_iLimits[i] = -1;
@@ -344,10 +346,8 @@ void OnHardCommand(int client, int args)
     g_iLevel = level;
     if (level == 0)
     {
-        // 끌 때는 커스텀 제한도 전부 초기화
-        ResetLimits();
-        g_iRespawn    = 0;
-        g_bAggressive = false;
+        // 끌 때는 커스텀 설정도 전부 초기화
+        ResetCustomSettings();
         CPrintToChatAll("%t", "Hard Off Reset");
     }
     else
@@ -374,7 +374,7 @@ void OnLimitCommand(int client, int args)
     else if (args == 2)
     {
         mask = ParseNames(names);
-        ok   = mask != 0 && (StrEqual(value, "reset", false) || (ParseInt(value, limit) && limit >= 0 && limit <= MAX_LEVEL));
+        ok   = mask != 0 && ParseSetting(value, 0, MAX_LEVEL, -1, limit);
     }
 
     if (!ok)
@@ -397,11 +397,7 @@ void OnRespawnCommand(int client, int args)
     char arg[16];
     int  seconds;
     GetCmdArg(1, arg, sizeof(arg));
-    if (args == 1 && StrEqual(arg, "reset", false))
-    {
-        seconds = 0;
-    }
-    else if (args != 1 || !ParseInt(arg, seconds) || seconds < 1)
+    if (args != 1 || !ParseSetting(arg, 1, cellmax, 0, seconds))
     {
         CReplyToCommand(client, "%t", "Respawn Usage");
         return;
@@ -434,11 +430,7 @@ void OnCommonCommand(int client, int args)
     char arg[16];
     int  limit;
     GetCmdArg(1, arg, sizeof(arg));
-    if (args == 1 && StrEqual(arg, "reset", false))
-    {
-        limit = -1;
-    }
-    else if (args != 1 || !ParseInt(arg, limit) || limit < 0 || limit > MAX_COMMON)
+    if (args != 1 || !ParseSetting(arg, 0, MAX_COMMON, -1, limit))
     {
         CReplyToCommand(client, "%t", "Common Usage", MAX_COMMON);
         return;
@@ -492,26 +484,23 @@ void PrintActivation()
         return;
 
     // 덧붙는 문구도 받는 사람의 언어로 만들어야 해서 한 명씩 보낸다
-    char limits[64], respawn[64], aggressive[64], common[64];
+    char suffix[256];
     for (int i = 1; i <= MaxClients; i++)
     {
         if (!IsClientInGame(i) || IsFakeClient(i))
             continue;
 
-        limits[0]     = '\0';
-        respawn[0]    = '\0';
-        aggressive[0] = '\0';
-        common[0]     = '\0';
+        suffix[0] = '\0';
         if (HasCustomLimits())
-            FormatEx(limits, sizeof(limits), "%T", "Custom Limits", i);
+            Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Limits", i);
         if (g_iRespawn != 0)
-            FormatEx(respawn, sizeof(respawn), "%T", "Custom Respawn", i, g_iRespawn);
+            Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Respawn", i, g_iRespawn);
         if (g_bAggressive)
-            FormatEx(aggressive, sizeof(aggressive), "%T", "Custom Aggressive", i);
+            Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Aggressive", i);
         if (g_iCommonLimit != -1)
-            FormatEx(common, sizeof(common), "%T", "Custom Common", i, g_iCommonLimit);
+            Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Common", i, g_iCommonLimit);
 
-        CPrintToChat(i, "%t", "Activation", g_sGameMode, g_iLevel, limits, respawn, aggressive, common);
+        CPrintToChat(i, "%t", "Activation", g_sGameMode, g_iLevel, suffix);
     }
 }
 
@@ -580,6 +569,17 @@ bool IsListedInAdminsTxt(int client)
 bool IsValidLevel(int level)
 {
     return level == 0 || (level >= MIN_LEVEL && level <= MAX_LEVEL);
+}
+
+// "reset"이면 resetValue, 아니면 min ~ max 범위의 정수만 받는다
+bool ParseSetting(const char[] text, int min, int max, int resetValue, int &value)
+{
+    if (StrEqual(text, "reset", false))
+    {
+        value = resetValue;
+        return true;
+    }
+    return ParseInt(text, value) && value >= min && value <= max;
 }
 
 bool ParseInt(const char[] text, int &value)

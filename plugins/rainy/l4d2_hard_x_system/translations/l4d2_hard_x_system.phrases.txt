@@ -31,7 +31,7 @@
     {
         "#format"   "{1:d}"
         "en"        "!hardc <0 ~ {1} | reset> - Set the limit of common infected.\nreset: Restore the director default."
-        "ko"        "!hardc <0 ~ {1} | reset> - 일반 좀비의 제한을 설정합니다.\nreset: 디렉터 기본값으로 되돌립니다."
+        "ko"        "!hardc <0 ~ {1} | reset> - 일좀의 제한을 설정합니다.\nreset: 디렉터 기본값으로 되돌립니다."
     }
     "Hard Off"
     {
@@ -45,9 +45,9 @@
     }
     "Activation"
     {
-        "#format"   "{1:s},{2:d},{3:s},{4:s},{5:s},{6:s}"
-        "en"        "{green}★ {olive}{1} {default}Hard {lightgreen}{2}{3}{4}{5}{6}"
-        "ko"        "{green}★ {olive}{1} {default}Hard {lightgreen}{2}{3}{4}{5}{6}"
+        "#format"   "{1:s},{2:d},{3:s}"
+        "en"        "{green}★ {olive}{1} {default}Hard {lightgreen}{2}{3}"
+        "ko"        "{green}★ {olive}{1} {default}Hard {lightgreen}{2}{3}"
     }
     "Custom Limits"
     {
@@ -69,7 +69,7 @@
     {
         "#format"   "{1:d}"
         "en"        " {default}(common {lightgreen}{1}{default})"
-        "ko"        " {default}(일반 좀비 {lightgreen}{1}{default})"
+        "ko"        " {default}(일좀 {lightgreen}{1}{default})"
     }
     "Slots Warning"
     {
@@ -109,11 +109,11 @@
     {
         "#format"   "{1:d}"
         "en"        "Common limit {lightgreen}{1}"
-        "ko"        "일반 좀비 제한 {lightgreen}{1}"
+        "ko"        "일좀 제한 {lightgreen}{1}"
     }
     "Common Limit Default"
     {
         "en"    "Common limit {olive}default"
-        "ko"    "일반 좀비 제한 {olive}기본값"
+        "ko"    "일좀 제한 {olive}기본값"
     }
 }
