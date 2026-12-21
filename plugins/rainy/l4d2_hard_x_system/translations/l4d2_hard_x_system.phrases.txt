@@ -19,8 +19,9 @@
     }
     "Respawn Usage"
     {
-        "en"    "!hardr <seconds | reset> - Set the special infected respawn interval (1 or more).\nreset: 20 at level 6 or lower, 15 at level 7 or higher."
-        "ko"    "!hardr <초 | reset> - 특좀의 리스폰 간격을 설정합니다 (1 이상).\nreset: 레벨 6 이하는 20초, 레벨 7 이상은 15초."
+        "#format"   "{1:d}"
+        "en"        "!hardr <1 ~ {1} | reset> - Set the special infected respawn interval in seconds.\nreset: 20 at level 6 or lower, 15 at level 7 or higher."
+        "ko"        "!hardr <1 ~ {1} | reset> - 특좀의 리스폰 간격(초)을 설정합니다.\nreset: 레벨 6 이하는 20초, 레벨 7 이상은 15초."
     }
     "Aggressive Usage"
     {

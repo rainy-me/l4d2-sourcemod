@@ -10,6 +10,7 @@
 #define MAX_LEVEL   28
 #define SI_COUNT    6
 #define MAX_COMMON  100
+#define MAX_RESPAWN 999
 #define SLOT_MARGIN 5
 
 enum
@@ -88,7 +89,7 @@ void LoadSettings()
             g_iLevel = level;
 
         int respawn = kv.GetNum("respawn");
-        if (respawn >= 1)
+        if (respawn >= 1 && respawn <= MAX_RESPAWN)
             g_iRespawn = respawn;
 
         g_bAggressive = kv.GetNum("aggressive") != 0;
@@ -397,9 +398,9 @@ void OnRespawnCommand(int client, int args)
     char arg[16];
     int  seconds;
     GetCmdArg(1, arg, sizeof(arg));
-    if (args != 1 || !ParseSetting(arg, 1, cellmax, -1, seconds))
+    if (args != 1 || !ParseSetting(arg, 1, MAX_RESPAWN, -1, seconds))
     {
-        CReplyToCommand(client, "%t", "Respawn Usage");
+        CReplyToCommand(client, "%t", "Respawn Usage", MAX_RESPAWN);
         return;
     }
 
