@@ -34,6 +34,12 @@
         "en"        "!hardc <0 ~ {1} | reset> - Set the limit of common infected.\nreset: Restore the director default."
         "ko"        "!hardc <0 ~ {1} | reset> - 일좀의 제한을 설정합니다.\nreset: 디렉터 기본값으로 되돌립니다."
     }
+    "Relax Usage"
+    {
+        "#format"   "{1:d}"
+        "en"        "!hardt <min> <max> - Set the director relax time in seconds.\n!hardt reset - Restore the director default.\nmin, max: 1 ~ {1}. Both are required, and min cannot be higher than max."
+        "ko"        "!hardt <최소> <최대> - 디렉터의 휴식 시간(초)을 설정합니다.\n!hardt reset - 디렉터 기본값으로 되돌립니다.\n최소, 최대: 1 ~ {1}. 둘 다 입력해야 하며, 최소는 최대보다 클 수 없습니다."
+    }
     "Hard Off"
     {
         "en"    "{default}[Hard X System]{green} OFF"
@@ -71,6 +77,11 @@
         "#format"   "{1:d}"
         "en"        " {default}(common {lightgreen}{1}{default})"
         "ko"        " {default}(일좀 {lightgreen}{1}{default})"
+    }
+    "Custom Relax"
+    {
+        "en"    " {default}(custom relax time)"
+        "ko"    " {default}(커스텀 휴식 시간)"
     }
     "Slots Warning"
     {
@@ -116,5 +127,16 @@
     {
         "en"    "Common limit {olive}default"
         "ko"    "일좀 제한 {olive}기본값"
+    }
+    "Relax Time"
+    {
+        "#format"   "{1:d},{2:d}"
+        "en"        "Relax time {lightgreen}{1}{default} ~ {lightgreen}{2}{default}s"
+        "ko"        "휴식 시간 {lightgreen}{1}{default} ~ {lightgreen}{2}{default}초"
+    }
+    "Relax Time Default"
+    {
+        "en"    "Relax time {olive}default"
+        "ko"    "휴식 시간 {olive}기본값"
     }
 }
