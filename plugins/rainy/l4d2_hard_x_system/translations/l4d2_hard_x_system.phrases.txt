@@ -90,6 +90,18 @@
         "en"        " {olive}(default {1})"
         "ko"        " {olive}(기본값 {1})"
     }
+    "Seconds Default"
+    {
+        "#format"   "{1:d}"
+        "en"        " {olive}(default {1}s)"
+        "ko"        " {olive}(기본값 {1}초)"
+    }
+    "Range Default"
+    {
+        "#format"   "{1:d},{2:d}"
+        "en"        " {olive}(default {1} ~ {2}s)"
+        "ko"        " {olive}(기본값 {1} ~ {2}초)"
+    }
     "Slots Warning"
     {
         "#format"   "{1:d},{2:d}"
@@ -104,9 +116,9 @@
     }
     "Respawn Interval"
     {
-        "#format"   "{1:d},{2:d}"
-        "en"        "Respawn interval {lightgreen}{1}s {olive}(default {2}s)"
-        "ko"        "리스폰 간격 {lightgreen}{1}초 {olive}(기본값 {2}초)"
+        "#format"   "{1:d}"
+        "en"        "Respawn interval {lightgreen}{1}s"
+        "ko"        "리스폰 간격 {lightgreen}{1}초"
     }
     "Respawn Interval Default"
     {
@@ -126,9 +138,9 @@
     }
     "Common Limit"
     {
-        "#format"   "{1:d},{2:d}"
-        "en"        "CI limit {lightgreen}{1} {olive}(default {2})"
-        "ko"        "일좀 제한 {lightgreen}{1} {olive}(기본값 {2})"
+        "#format"   "{1:d}"
+        "en"        "CI limit {lightgreen}{1}"
+        "ko"        "일좀 제한 {lightgreen}{1}"
     }
     "Common Limit Default"
     {
@@ -138,9 +150,9 @@
     }
     "Relax Time"
     {
-        "#format"   "{1:d},{2:d},{3:d},{4:d}"
-        "en"        "Relax time {lightgreen}{1} ~ {2}s {olive}(default {3} ~ {4}s)"
-        "ko"        "휴식 시간 {lightgreen}{1} ~ {2}초 {olive}(기본값 {3} ~ {4}초)"
+        "#format"   "{1:d},{2:d}"
+        "en"        "Relax time {lightgreen}{1} ~ {2}s"
+        "ko"        "휴식 시간 {lightgreen}{1} ~ {2}초"
     }
     "Relax Time Default"
     {
