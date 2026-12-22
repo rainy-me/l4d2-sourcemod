@@ -6,7 +6,7 @@
 #include <multicolors>
 
 #define ADMINS_FILE "ems/admin system/admins.txt"
-#define MIN_LEVEL   2
+#define MIN_LEVEL   1
 #define MAX_LEVEL   28
 #define SI_COUNT    6
 #define MAX_COMMON  100
