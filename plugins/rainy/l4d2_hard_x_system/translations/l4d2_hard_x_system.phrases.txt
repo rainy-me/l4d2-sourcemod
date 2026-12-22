@@ -38,7 +38,7 @@
     {
         "#format"   "{1:d}"
         "en"        "!hardt <min> <max> - Set the director relax time in seconds.\n!hardt reset - Restore the director default.\nmin, max: 1 ~ {1}. Both are required, and min cannot be higher than max."
-        "ko"        "!hardt <최소> <최대> - 디렉터의 휴식 시간(초)을 설정합니다.\n!hardt reset - 디렉터 기본값으로 되돌립니다.\n최소, 최대: 1 ~ {1}. 둘 다 입력해야 하며, 최소는 최대보다 클 수 없습니다."
+        "ko"        "!hardt <최소> <최대> - 디렉터의 릴렉스 시간(초)을 설정합니다.\n!hardt reset - 디렉터 기본값으로 되돌립니다.\n최소, 최대: 1 ~ {1}. 둘 다 입력해야 하며, 최소는 최대보다 클 수 없습니다."
     }
     "Hard Off"
     {
@@ -82,7 +82,7 @@
     {
         "#format"   "{1:d},{2:d}"
         "en"        " {default}(relax {lightgreen}{1} ~ {2}s{default})"
-        "ko"        " {default}(휴식 {lightgreen}{1} ~ {2}초{default})"
+        "ko"        " {default}(릴렉스 {lightgreen}{1} ~ {2}초{default})"
     }
     "SI Limits"
     {
@@ -169,12 +169,12 @@
     {
         "#format"   "{1:d},{2:d}"
         "en"        "Relax time {lightgreen}{1} ~ {2}s"
-        "ko"        "휴식 시간 {lightgreen}{1} ~ {2}초"
+        "ko"        "릴렉스 시간 {lightgreen}{1} ~ {2}초"
     }
     "Relax Time Default"
     {
         "#format"   "{1:d},{2:d}"
         "en"        "Relax time {olive}{1} ~ {2}s (default)"
-        "ko"        "휴식 시간 {olive}{1} ~ {2}초 (기본값)"
+        "ko"        "릴렉스 시간 {olive}{1} ~ {2}초 (기본값)"
     }
 }
