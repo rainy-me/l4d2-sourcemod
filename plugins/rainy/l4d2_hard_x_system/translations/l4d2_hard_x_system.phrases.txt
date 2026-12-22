@@ -14,24 +14,24 @@
     "Limit Usage"
     {
         "#format"   "{1:d}"
-        "en"        "!hardl <type[,type...]> <0 ~ {1} | reset> - Set the limit of special infected.\n!hardl reset - Reset all limits.\ntype: boomer, charger, hunter, jockey, smoker, spitter (e.g. hunter,charger)"
+        "en"        "!hardl <type[,type...]> <0 ~ {1} | reset> - Set the limit of SI.\n!hardl reset - Reset all limits.\ntype: boomer, charger, hunter, jockey, smoker, spitter (e.g. hunter,charger)"
         "ko"        "!hardl <종류[,종류...]> <0 ~ {1} | reset> - 특좀의 제한을 설정합니다.\n!hardl reset - 모든 제한을 초기화합니다.\n종류: boomer, charger, hunter, jockey, smoker, spitter (예: hunter,charger)"
     }
     "Respawn Usage"
     {
         "#format"   "{1:d}"
-        "en"        "!hardr <1 ~ {1} | reset> - Set the special infected respawn interval in seconds.\nreset: 20 at level 6 or lower, 15 at level 7 or higher."
+        "en"        "!hardr <1 ~ {1} | reset> - Set the SI respawn interval in seconds.\nreset: 20 at level 6 or lower, 15 at level 7 or higher."
         "ko"        "!hardr <1 ~ {1} | reset> - 특좀의 리스폰 간격(초)을 설정합니다.\nreset: 레벨 6 이하는 20초, 레벨 7 이상은 15초."
     }
     "Aggressive Usage"
     {
-        "en"    "!harda <on | off> - Turn aggressive special infected on or off."
+        "en"    "!harda <on | off> - Turn aggressive SI on or off."
         "ko"    "!harda <on | off> - 특좀의 공격적 행동을 켜거나 끕니다."
     }
     "Common Usage"
     {
         "#format"   "{1:d}"
-        "en"        "!hardc <0 ~ {1} | reset> - Set the limit of common infected.\nreset: Restore the director default."
+        "en"        "!hardc <0 ~ {1} | reset> - Set the limit of CI.\nreset: Restore the director default."
         "ko"        "!hardc <0 ~ {1} | reset> - 일좀의 제한을 설정합니다.\nreset: 디렉터 기본값으로 되돌립니다."
     }
     "Relax Usage"
@@ -53,19 +53,19 @@
     "Activation"
     {
         "#format"   "{1:s},{2:d},{3:s}"
-        "en"        "{green}★ {olive}{1} {default}Hard {lightgreen}{2}{3}"
-        "ko"        "{green}★ {olive}{1} {default}Hard {lightgreen}{2}{3}"
+        "en"        "{green}★ {default}{1} Hard {lightgreen}{2}{3}"
+        "ko"        "{green}★ {default}{1} Hard {lightgreen}{2}{3}"
     }
     "Custom Limits"
     {
-        "en"    " {default}(custom limits)"
-        "ko"    " {default}(커스텀 제한)"
+        "en"    " {default}(SI limits)"
+        "ko"    " {default}(특좀 제한)"
     }
     "Custom Respawn"
     {
         "#format"   "{1:d}"
-        "en"        " {default}(respawn {lightgreen}{1}{default}s)"
-        "ko"        " {default}(리스폰 {lightgreen}{1}{default}초)"
+        "en"        " {default}(respawn {lightgreen}{1}s{default})"
+        "ko"        " {default}(리스폰 {lightgreen}{1}초{default})"
     }
     "Custom Aggressive"
     {
@@ -75,68 +75,77 @@
     "Custom Common"
     {
         "#format"   "{1:d}"
-        "en"        " {default}(common {lightgreen}{1}{default})"
+        "en"        " {default}(CI {lightgreen}{1}{default})"
         "ko"        " {default}(일좀 {lightgreen}{1}{default})"
     }
     "Custom Relax"
     {
-        "en"    " {default}(custom relax time)"
-        "ko"    " {default}(커스텀 휴식 시간)"
+        "#format"   "{1:d},{2:d}"
+        "en"        " {default}(relax {lightgreen}{1} ~ {2}s{default})"
+        "ko"        " {default}(휴식 {lightgreen}{1} ~ {2}초{default})"
+    }
+    "Limit Default"
+    {
+        "#format"   "{1:d}"
+        "en"        " {olive}(default {1})"
+        "ko"        " {olive}(기본값 {1})"
     }
     "Slots Warning"
     {
         "#format"   "{1:d},{2:d}"
-        "en"        "{green}Warning:{default} total of limits is lower than the level ({lightgreen}{1}{default}/{lightgreen}{2}{default})."
-        "ko"        "{green}경고:{default} 종류별 제한 합계가 레벨보다 작음 ({lightgreen}{1}{default}/{lightgreen}{2}{default})"
+        "en"        "{green}Warning:{default} total of limits is lower than the level ({lightgreen}{1}/{2}{default})."
+        "ko"        "{green}경고:{default} 종류별 제한 합계가 레벨보다 작음 ({lightgreen}{1}/{2}{default})"
     }
     "Player Slots Warning"
     {
         "#format"   "{1:d},{2:d}"
-        "en"        "{green}Warning:{default} not enough player slots ({lightgreen}{1}{default}/{lightgreen}{2}{default})."
-        "ko"        "{green}경고:{default} 플레이어 슬롯 부족 ({lightgreen}{1}{default}/{lightgreen}{2}{default})"
+        "en"        "{green}Warning:{default} not enough player slots ({lightgreen}{1}/{2}{default})."
+        "ko"        "{green}경고:{default} 플레이어 슬롯 부족 ({lightgreen}{1}/{2}{default})"
     }
     "Respawn Interval"
     {
-        "#format"   "{1:d}"
-        "en"        "Respawn interval {lightgreen}{1}{default}s"
-        "ko"        "리스폰 간격 {lightgreen}{1}{default}초"
+        "#format"   "{1:d},{2:d}"
+        "en"        "Respawn interval {lightgreen}{1}s {olive}(default {2}s)"
+        "ko"        "리스폰 간격 {lightgreen}{1}초 {olive}(기본값 {2}초)"
     }
     "Respawn Interval Default"
     {
         "#format"   "{1:d}"
-        "en"        "Respawn interval {lightgreen}{1}{default}s {olive}(default)"
-        "ko"        "리스폰 간격 {lightgreen}{1}{default}초 {olive}(기본값)"
+        "en"        "Respawn interval {olive}{1}s (default)"
+        "ko"        "리스폰 간격 {olive}{1}초 (기본값)"
     }
     "Aggressive On"
     {
-        "en"    "Aggressive specials {lightgreen}ON"
+        "en"    "Aggressive SI {lightgreen}ON"
         "ko"    "공격적 특좀 {lightgreen}켜짐"
     }
     "Aggressive Off"
     {
-        "en"    "Aggressive specials {olive}OFF (default)"
+        "en"    "Aggressive SI {olive}OFF (default)"
         "ko"    "공격적 특좀 {olive}꺼짐 (기본값)"
     }
     "Common Limit"
     {
-        "#format"   "{1:d}"
-        "en"        "Common limit {lightgreen}{1}"
-        "ko"        "일좀 제한 {lightgreen}{1}"
+        "#format"   "{1:d},{2:d}"
+        "en"        "CI limit {lightgreen}{1} {olive}(default {2})"
+        "ko"        "일좀 제한 {lightgreen}{1} {olive}(기본값 {2})"
     }
     "Common Limit Default"
     {
-        "en"    "Common limit {olive}default"
-        "ko"    "일좀 제한 {olive}기본값"
+        "#format"   "{1:d}"
+        "en"        "CI limit {olive}{1} (default)"
+        "ko"        "일좀 제한 {olive}{1} (기본값)"
     }
     "Relax Time"
     {
-        "#format"   "{1:d},{2:d}"
-        "en"        "Relax time {lightgreen}{1}{default} ~ {lightgreen}{2}{default}s"
-        "ko"        "휴식 시간 {lightgreen}{1}{default} ~ {lightgreen}{2}{default}초"
+        "#format"   "{1:d},{2:d},{3:d},{4:d}"
+        "en"        "Relax time {lightgreen}{1} ~ {2}s {olive}(default {3} ~ {4}s)"
+        "ko"        "휴식 시간 {lightgreen}{1} ~ {2}초 {olive}(기본값 {3} ~ {4}초)"
     }
     "Relax Time Default"
     {
-        "en"    "Relax time {olive}default"
-        "ko"    "휴식 시간 {olive}기본값"
+        "#format"   "{1:d},{2:d}"
+        "en"        "Relax time {olive}{1} ~ {2}s (default)"
+        "ko"        "휴식 시간 {olive}{1} ~ {2}초 (기본값)"
     }
 }

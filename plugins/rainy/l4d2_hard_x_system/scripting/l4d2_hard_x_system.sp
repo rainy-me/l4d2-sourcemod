@@ -10,6 +10,7 @@
 #define MAX_LEVEL   28
 #define SI_COUNT    6
 #define MAX_COMMON  100
+#define BASE_COMMON 30
 #define MAX_RESPAWN 999
 #define MAX_RELAX   999
 #define SLOT_MARGIN 5
@@ -37,6 +38,9 @@ static const char g_sNames[SI_COUNT][] = { "Boomer", "Charger", "Hunter", "Jocke
 // 디렉터가 묻는 키이자 저장 파일의 키
 static const char g_sRelaxKeys[RELAX_COUNT][] = { "RelaxMinInterval", "RelaxMaxInterval" };
 
+// director_relax_min_interval, director_relax_max_interval의 게임 기본값
+static const float g_fBaseRelax[RELAX_COUNT] = { 30.0, 45.0 };
+
 ConVar g_hConVarGameMode;
 bool   g_bAllowed;               // coop, realism에서만 동작한다
 char   g_sGameMode[32];
@@ -47,13 +51,14 @@ int    g_iRespawn;               // -1이면 레벨 기준 기본값 (6 이하 2
 bool   g_bAggressive;            // cm_AggressiveSpecials. 꺼져 있으면 디렉터 기본값
 int    g_iCommonLimit;           // cm_CommonLimit. -1이면 디렉터 기본값
 int    g_iRelax[RELAX_COUNT];    // 최소, 최대는 항상 함께 설정한다. -1이면 디렉터 기본값
+bool   g_bReadingDefault;        // 디렉터 기본값을 읽는 동안에는 응답하지 않는다
 
 public Plugin myinfo =
 {
     name        = "L4D2 Hard X System",
     author      = "Rainy",
     description = "하드 모드를 적용합니다.",
-    version     = "1.4.0",
+    version     = "1.5.0",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_hard_x_system"
 };
 
@@ -69,10 +74,10 @@ public void OnPluginStart()
     LoadSettings();
 
     RegConsoleCmd("sm_hard", Cmd_Hard, "Set the hard level.");
-    RegConsoleCmd("sm_hardl", Cmd_Limit, "Set the limit of special infected.");
-    RegConsoleCmd("sm_hardr", Cmd_Respawn, "Set the special infected respawn interval.");
-    RegConsoleCmd("sm_harda", Cmd_Aggressive, "Turn aggressive special infected on or off.");
-    RegConsoleCmd("sm_hardc", Cmd_Common, "Set the limit of common infected.");
+    RegConsoleCmd("sm_hardl", Cmd_Limit, "Set the limit of SI.");
+    RegConsoleCmd("sm_hardr", Cmd_Respawn, "Set the SI respawn interval.");
+    RegConsoleCmd("sm_harda", Cmd_Aggressive, "Turn aggressive SI on or off.");
+    RegConsoleCmd("sm_hardc", Cmd_Common, "Set the limit of CI.");
     RegConsoleCmd("sm_hardt", Cmd_Relax, "Set the director relax time.");
 }
 
@@ -181,7 +186,7 @@ public Action L4D_OnGetScriptValueFloat(const char[] key, float &retVal)
 // https://github.com/Tsuey/L4D2-Community-Update/issues/317
 Action OverrideScriptValue(const char[] key, any &retVal, bool isFloat)
 {
-    if (g_iLevel == 0 || !g_bAllowed)
+    if (g_iLevel == 0 || !g_bAllowed || g_bReadingDefault)
         return Plugin_Continue;
 
     int value;
@@ -270,11 +275,33 @@ int GetLimit(int index)
     return g_iLimits[index] != -1 ? g_iLimits[index] : GetBaseLimit();
 }
 
+int GetBaseRespawn()
+{
+    return g_iLevel <= 6 ? 20 : 15;
+}
+
 int GetRespawnInterval()
 {
-    if (g_iRespawn != -1)
-        return g_iRespawn;
-    return g_iLevel <= 6 ? 20 : 15;
+    return g_iRespawn != -1 ? g_iRespawn : GetBaseRespawn();
+}
+
+// 맵 스크립트가 정한 값, 없으면 게임 기본값. cvar는 서버에서 바꿨을 수 있어 읽지 않는다
+int GetDefaultCommon()
+{
+    g_bReadingDefault = true;
+    int limit         = L4D2_GetScriptValueInt("cm_CommonLimit", -1);
+    if (limit == -1)
+        limit = L4D2_GetScriptValueInt("CommonLimit", BASE_COMMON);
+    g_bReadingDefault = false;
+    return limit;
+}
+
+int GetDefaultRelax(int index)
+{
+    g_bReadingDefault = true;
+    float seconds     = L4D2_GetScriptValueFloat(g_sRelaxKeys[index], g_fBaseRelax[index]);
+    g_bReadingDefault = false;
+    return RoundToNearest(seconds);
 }
 
 bool HasCustomLimits()
@@ -300,7 +327,7 @@ public void L4D_OnFirstSurvivorLeftSafeArea_Post(int client)
 
 void Timer_PrintActivation(Handle timer)
 {
-    PrintActivation();
+    PrintActivation(true);
 }
 
 Action Cmd_Hard(int client, int args)
@@ -352,14 +379,8 @@ Action HandleCommand(int client, int args, int type)
             PrintInfo();
         else if (type == CMD_LIMIT)
             PrintLimits();
-        else if (type == CMD_RESPAWN)
-            PrintRespawn();
-        else if (type == CMD_AGGRESSIVE)
-            PrintAggressive();
-        else if (type == CMD_COMMON)
-            PrintCommon();
         else
-            PrintRelax();
+            PrintSetting(type);
         return Plugin_Handled;
     }
 
@@ -456,7 +477,7 @@ void OnRespawnCommand(int client, int args)
     }
 
     g_iRespawn = seconds;
-    PrintRespawn();
+    PrintSetting(CMD_RESPAWN);
     SaveSettings();
 }
 
@@ -473,7 +494,7 @@ void OnAggressiveCommand(int client, int args)
     }
 
     g_bAggressive = enable;
-    PrintAggressive();
+    PrintSetting(CMD_AGGRESSIVE);
     SaveSettings();
 }
 
@@ -489,7 +510,7 @@ void OnCommonCommand(int client, int args)
     }
 
     g_iCommonLimit = limit;
-    PrintCommon();
+    PrintSetting(CMD_COMMON);
     SaveSettings();
 }
 
@@ -518,7 +539,7 @@ void OnRelaxCommand(int client, int args)
 
     g_iRelax[RELAX_MIN] = minTime;
     g_iRelax[RELAX_MAX] = maxTime;
-    PrintRelax();
+    PrintSetting(CMD_RELAX);
     SaveSettings();
 }
 
@@ -552,16 +573,16 @@ void PrintInfo()
         return;
     }
 
-    PrintActivation();
+    PrintActivation(false);
     if (MaxClients < g_iLevel + SLOT_MARGIN)
         CPrintToChatAll("%t", "Player Slots Warning", MaxClients, g_iLevel + SLOT_MARGIN);
-    if (HasCustomLimits())
-        PrintLimits();
-    if (HasCustomRelax())
-        PrintRelax();
+    PrintLimits();
+    PrintSetting(CMD_RESPAWN, CMD_AGGRESSIVE);
+    PrintSetting(CMD_COMMON, CMD_RELAX);
 }
 
-void PrintActivation()
+// showCustom이면 바꾼 설정을 뒤에 덧붙인다
+void PrintActivation(bool showCustom)
 {
     if (g_iLevel == 0)
         return;
@@ -574,16 +595,16 @@ void PrintActivation()
             continue;
 
         suffix[0] = '\0';
-        if (HasCustomLimits())
+        if (showCustom && HasCustomLimits())
             Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Limits", i);
-        if (g_iRespawn != -1)
+        if (showCustom && g_iRespawn != -1)
             Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Respawn", i, g_iRespawn);
-        if (g_bAggressive)
+        if (showCustom && g_bAggressive)
             Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Aggressive", i);
-        if (g_iCommonLimit != -1)
+        if (showCustom && g_iCommonLimit != -1)
             Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Common", i, g_iCommonLimit);
-        if (HasCustomRelax())
-            Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Relax", i);
+        if (showCustom && HasCustomRelax())
+            Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Relax", i, g_iRelax[RELAX_MIN], g_iRelax[RELAX_MAX]);
 
         CPrintToChat(i, "%t", "Activation", g_sGameMode, g_iLevel, suffix);
     }
@@ -599,36 +620,64 @@ void PrintLimits()
                g_iLimits[i] != -1 ? "{lightgreen}" : "{olive}", GetLimit(i));
         total += GetLimit(i);
     }
-    CPrintToChatAll("%s", text);
+    if (HasCustomLimits())
+        CPrintToChatAll("%s%t", text, "Limit Default", GetBaseLimit());
+    else
+        CPrintToChatAll("%s", text);
 
     if (total < g_iLevel)
         CPrintToChatAll("%t", "Slots Warning", total, g_iLevel);
 }
 
-void PrintRespawn()
+// 설정의 현재 값과 기본값을 알린다. second가 있으면 한 줄에 함께 보여준다
+void PrintSetting(int type, int second = -1)
 {
-    CPrintToChatAll("%t", g_iRespawn == -1 ? "Respawn Interval Default" : "Respawn Interval", GetRespawnInterval());
+    // 두 문구를 받는 사람의 언어로 이어 붙여야 해서 한 명씩 보낸다
+    char text[256], other[128];
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (!IsClientInGame(i) || IsFakeClient(i))
+            continue;
+
+        FormatSetting(i, type, text, sizeof(text));
+        if (second != -1)
+        {
+            FormatSetting(i, second, other, sizeof(other));
+            Format(text, sizeof(text), "%s{default} | %s", text, other);
+        }
+        CPrintToChat(i, "%s", text);
+    }
 }
 
-void PrintAggressive()
+void FormatSetting(int client, int type, char[] text, int maxlen)
 {
-    CPrintToChatAll("%t", g_bAggressive ? "Aggressive On" : "Aggressive Off");
-}
-
-void PrintCommon()
-{
-    if (g_iCommonLimit == -1)
-        CPrintToChatAll("%t", "Common Limit Default");
+    if (type == CMD_RESPAWN)
+    {
+        if (g_iRespawn != -1)
+            FormatEx(text, maxlen, "%T", "Respawn Interval", client, g_iRespawn, GetBaseRespawn());
+        else
+            FormatEx(text, maxlen, "%T", "Respawn Interval Default", client, GetBaseRespawn());
+    }
+    else if (type == CMD_AGGRESSIVE)
+    {
+        FormatEx(text, maxlen, "%T", g_bAggressive ? "Aggressive On" : "Aggressive Off", client);
+    }
+    else if (type == CMD_COMMON)
+    {
+        if (g_iCommonLimit != -1)
+            FormatEx(text, maxlen, "%T", "Common Limit", client, g_iCommonLimit, GetDefaultCommon());
+        else
+            FormatEx(text, maxlen, "%T", "Common Limit Default", client, GetDefaultCommon());
+    }
     else
-        CPrintToChatAll("%t", "Common Limit", g_iCommonLimit);
-}
-
-void PrintRelax()
-{
-    if (HasCustomRelax())
-        CPrintToChatAll("%t", "Relax Time", g_iRelax[RELAX_MIN], g_iRelax[RELAX_MAX]);
-    else
-        CPrintToChatAll("%t", "Relax Time Default");
+    {
+        int minTime = GetDefaultRelax(RELAX_MIN);
+        int maxTime = GetDefaultRelax(RELAX_MAX);
+        if (HasCustomRelax())
+            FormatEx(text, maxlen, "%T", "Relax Time", client, g_iRelax[RELAX_MIN], g_iRelax[RELAX_MAX], minTime, maxTime);
+        else
+            FormatEx(text, maxlen, "%T", "Relax Time Default", client, minTime, maxTime);
+    }
 }
 
 bool IsListedInAdminsTxt(int client)
