@@ -20,13 +20,13 @@
     "Respawn Usage"
     {
         "#format"   "{1:d}"
-        "en"        "!hardr <1 ~ {1} | reset> - Set the SI respawn interval in seconds.\nreset: 20 at level 6 or lower, 15 at level 7 or higher."
+        "en"        "!hardr <1 ~ {1} | reset> - Set the SI respawn interval in seconds.\nreset: 20s at level 6 or lower, 15s at level 7 or higher."
         "ko"        "!hardr <1 ~ {1} | reset> - 특좀의 리스폰 간격(초)을 설정합니다.\nreset: 레벨 6 이하는 20초, 레벨 7 이상은 15초."
     }
     "Aggressive Usage"
     {
         "en"    "!harda <on | off> - Turn aggressive SI on or off."
-        "ko"    "!harda <on | off> - 특좀의 공격적 행동을 켜거나 끕니다."
+        "ko"    "!harda <on | off> - 공격적 특좀을 켜거나 끕니다."
     }
     "Common Usage"
     {
@@ -93,13 +93,13 @@
     "Slots Warning"
     {
         "#format"   "{1:d},{2:d}"
-        "en"        "{green}Warning:{default} total of limits is lower than the level ({lightgreen}{1}/{2}{default})."
+        "en"        "{green}Warning:{default} total of SI limits is lower than the level ({lightgreen}{1}/{2}{default})"
         "ko"        "{green}경고:{default} 종류별 제한 합계가 레벨보다 작음 ({lightgreen}{1}/{2}{default})"
     }
     "Player Slots Warning"
     {
         "#format"   "{1:d},{2:d}"
-        "en"        "{green}Warning:{default} not enough player slots ({lightgreen}{1}/{2}{default})."
+        "en"        "{green}Warning:{default} not enough player slots ({lightgreen}{1}/{2}{default})"
         "ko"        "{green}경고:{default} 플레이어 슬롯 부족 ({lightgreen}{1}/{2}{default})"
     }
     "Respawn Interval"
