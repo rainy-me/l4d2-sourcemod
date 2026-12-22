@@ -447,7 +447,7 @@ void OnLimitCommand(int client, int args)
     else if (args == 2)
     {
         mask = ParseNames(names);
-        ok   = mask != 0 && ParseSetting(value, 0, MAX_LEVEL, -1, limit);
+        ok   = mask != 0 && ParseSetting(value, 0, MAX_LEVEL, limit);
     }
 
     if (!ok)
@@ -470,7 +470,7 @@ void OnRespawnCommand(int client, int args)
     char arg[16];
     int  seconds;
     GetCmdArg(1, arg, sizeof(arg));
-    if (args != 1 || !ParseSetting(arg, 1, MAX_RESPAWN, -1, seconds))
+    if (args != 1 || !ParseSetting(arg, 1, MAX_RESPAWN, seconds))
     {
         CReplyToCommand(client, "%t", "Respawn Usage", MAX_RESPAWN);
         return;
@@ -503,7 +503,7 @@ void OnCommonCommand(int client, int args)
     char arg[16];
     int  limit;
     GetCmdArg(1, arg, sizeof(arg));
-    if (args != 1 || !ParseSetting(arg, 0, MAX_COMMON, -1, limit))
+    if (args != 1 || !ParseSetting(arg, 0, MAX_COMMON, limit))
     {
         CReplyToCommand(client, "%t", "Common Usage", MAX_COMMON);
         return;
@@ -523,13 +523,9 @@ void OnRelaxCommand(int client, int args)
     int  minTime = -1, maxTime = -1;
     bool ok;
     if (args == 1)
-    {
         ok = StrEqual(minArg, "reset", false);
-    }
     else if (args == 2)
-    {
         ok = ParseInt(minArg, minTime) && ParseInt(maxArg, maxTime) && IsValidRelax(minTime, maxTime);
-    }
 
     if (!ok)
     {
@@ -594,20 +590,26 @@ void PrintActivation(bool showCustom)
         if (!IsClientInGame(i) || IsFakeClient(i))
             continue;
 
-        suffix[0] = '\0';
-        if (showCustom && HasCustomLimits())
-            Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Limits", i);
-        if (showCustom && g_iRespawn != -1)
-            Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Respawn", i, g_iRespawn);
-        if (showCustom && g_bAggressive)
-            Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Aggressive", i);
-        if (showCustom && g_iCommonLimit != -1)
-            Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Common", i, g_iCommonLimit);
-        if (showCustom && HasCustomRelax())
-            Format(suffix, sizeof(suffix), "%s%T", suffix, "Custom Relax", i, g_iRelax[RELAX_MIN], g_iRelax[RELAX_MAX]);
-
+        if (showCustom)
+            FormatCustom(i, suffix, sizeof(suffix));
         CPrintToChat(i, "%t", "Activation", g_sGameMode, g_iLevel, suffix);
     }
+}
+
+// 바꾼 설정만 이어 붙인다. 없으면 빈 문자열
+void FormatCustom(int client, char[] text, int maxlen)
+{
+    text[0] = '\0';
+    if (HasCustomLimits())
+        Format(text, maxlen, "%s%T", text, "Custom Limits", client);
+    if (g_iRespawn != -1)
+        Format(text, maxlen, "%s%T", text, "Custom Respawn", client, g_iRespawn);
+    if (g_bAggressive)
+        Format(text, maxlen, "%s%T", text, "Custom Aggressive", client);
+    if (g_iCommonLimit != -1)
+        Format(text, maxlen, "%s%T", text, "Custom Common", client, g_iCommonLimit);
+    if (HasCustomRelax())
+        Format(text, maxlen, "%s%T", text, "Custom Relax", client, g_iRelax[RELAX_MIN], g_iRelax[RELAX_MAX]);
 }
 
 // 바꾼 특좀만 이름을 적고, 나머지는 기본값 하나로 묶는다
@@ -742,12 +744,12 @@ bool IsValidRelax(int minTime, int maxTime)
     return minTime >= 1 && minTime <= maxTime && maxTime <= MAX_RELAX;
 }
 
-// "reset"이면 resetValue, 아니면 min ~ max 범위의 정수만 받는다
-bool ParseSetting(const char[] text, int min, int max, int resetValue, int &value)
+// "reset"이면 -1, 아니면 min ~ max 범위의 정수만 받는다
+bool ParseSetting(const char[] text, int min, int max, int &value)
 {
     if (StrEqual(text, "reset", false))
     {
-        value = resetValue;
+        value = -1;
         return true;
     }
     return ParseInt(text, value) && value >= min && value <= max;
