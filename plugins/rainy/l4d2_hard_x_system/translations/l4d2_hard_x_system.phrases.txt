@@ -84,6 +84,23 @@
         "en"        " {default}(relax {lightgreen}{1} ~ {2}s{default})"
         "ko"        " {default}(휴식 {lightgreen}{1} ~ {2}초{default})"
     }
+    "SI Limits"
+    {
+        "en"    "SI limits"
+        "ko"    "특좀 제한"
+    }
+    "SI Limits Default"
+    {
+        "#format"   "{1:d}"
+        "en"        "SI limits {olive}{1} each (default)"
+        "ko"        "특좀 제한 {olive}각 {1} (기본값)"
+    }
+    "SI Limits Rest"
+    {
+        "#format"   "{1:d}"
+        "en"        "{default}, others {olive}{1} (default)"
+        "ko"        "{default}, 나머지 {olive}{1} (기본값)"
+    }
     "Limit Default"
     {
         "#format"   "{1:d}"

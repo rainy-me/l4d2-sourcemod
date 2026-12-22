@@ -58,7 +58,7 @@ public Plugin myinfo =
     name        = "L4D2 Hard X System",
     author      = "Rainy",
     description = "하드 모드를 적용합니다.",
-    version     = "1.5.1",
+    version     = "1.5.2",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_hard_x_system"
 };
 
@@ -378,7 +378,7 @@ Action HandleCommand(int client, int args, int type)
         if (type == CMD_HARD)
             PrintInfo();
         else if (type == CMD_LIMIT)
-            PrintLimits(true);
+            PrintLimits();
         else
             PrintSetting(type, true);
         return Plugin_Handled;
@@ -461,7 +461,7 @@ void OnLimitCommand(int client, int args)
         if (mask & (1 << i))
             g_iLimits[i] = limit;
     }
-    PrintLimits(false);
+    PrintLimits();
     SaveSettings();
 }
 
@@ -576,7 +576,7 @@ void PrintInfo()
     PrintActivation(false);
     if (MaxClients < g_iLevel + SLOT_MARGIN)
         CPrintToChatAll("%t", "Player Slots Warning", MaxClients, g_iLevel + SLOT_MARGIN);
-    PrintLimits(true);
+    PrintLimits();
     PrintSetting(CMD_RESPAWN, true, CMD_AGGRESSIVE);
     PrintSetting(CMD_COMMON, true, CMD_RELAX);
 }
@@ -610,21 +610,26 @@ void PrintActivation(bool showCustom)
     }
 }
 
-// showDefault면 바꾼 설정 뒤에 기본값을 덧붙인다
-void PrintLimits(bool showDefault)
+// 바꾼 특좀만 이름을 적고, 나머지는 기본값 하나로 묶는다
+void PrintLimits()
 {
     char text[256];
-    int  total;
+    int  total, count;
     for (int i = 0; i < SI_COUNT; i++)
     {
-        Format(text, sizeof(text), "%s%s%s %s%d", text, i == 0 ? "" : "{default}, ", g_sNames[i],
-               g_iLimits[i] != -1 ? "{lightgreen}" : "{olive}", GetLimit(i));
         total += GetLimit(i);
+        if (g_iLimits[i] == -1)
+            continue;
+
+        Format(text, sizeof(text), "%s%s%s {lightgreen}%d", text, count == 0 ? "" : "{default}, ", g_sNames[i], g_iLimits[i]);
+        count++;
     }
-    if (showDefault && HasCustomLimits())
-        CPrintToChatAll("%s%t", text, "Limit Default", GetBaseLimit());
+    if (count == 0)
+        CPrintToChatAll("%t", "SI Limits Default", GetBaseLimit());
+    else if (count < SI_COUNT)
+        CPrintToChatAll("%t %s%t", "SI Limits", text, "SI Limits Rest", GetBaseLimit());
     else
-        CPrintToChatAll("%s", text);
+        CPrintToChatAll("%t %s", "SI Limits", text);
 
     if (total < g_iLevel)
         CPrintToChatAll("%t", "Slots Warning", total, g_iLevel);
