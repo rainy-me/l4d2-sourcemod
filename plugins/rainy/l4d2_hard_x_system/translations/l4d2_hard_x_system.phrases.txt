@@ -58,31 +58,31 @@
     }
     "Custom Limits"
     {
-        "en"    " {default}(SI limits)"
-        "ko"    " {default}(특좀 제한)"
+        "en"    "SI limits"
+        "ko"    "특좀 제한"
     }
     "Custom Respawn"
     {
         "#format"   "{1:d}"
-        "en"        " {default}(respawn {lightgreen}{1}s{default})"
-        "ko"        " {default}(리스폰 {lightgreen}{1}초{default})"
+        "en"        "respawn {lightgreen}{1}s{default}"
+        "ko"        "리스폰 {lightgreen}{1}초{default}"
     }
     "Custom Aggressive"
     {
-        "en"    " {default}(aggressive)"
-        "ko"    " {default}(공격적)"
+        "en"    "aggressive"
+        "ko"    "공격적"
     }
     "Custom Common"
     {
         "#format"   "{1:d}"
-        "en"        " {default}(CI {lightgreen}{1}{default})"
-        "ko"        " {default}(일좀 {lightgreen}{1}{default})"
+        "en"        "CI {lightgreen}{1}{default}"
+        "ko"        "일좀 {lightgreen}{1}{default}"
     }
     "Custom Relax"
     {
         "#format"   "{1:d},{2:d}"
-        "en"        " {default}(relax {lightgreen}{1} ~ {2}s{default})"
-        "ko"        " {default}(릴렉스 {lightgreen}{1} ~ {2}초{default})"
+        "en"        "relax {lightgreen}{1} ~ {2}s{default}"
+        "ko"        "릴렉스 {lightgreen}{1} ~ {2}초{default}"
     }
     "SI Limits"
     {

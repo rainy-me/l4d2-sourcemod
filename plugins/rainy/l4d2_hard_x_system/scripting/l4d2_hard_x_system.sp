@@ -624,20 +624,24 @@ void PrintActivation(bool showCustom)
     }
 }
 
-// 바꾼 설정만 이어 붙인다. 없으면 빈 문자열
+// 바꾼 설정만 쉼표로 이어 괄호 하나로 묶는다. 없으면 빈 문자열
 void FormatCustom(int client, char[] text, int maxlen)
 {
     text[0] = '\0';
     if (HasCustomLimits())
-        Format(text, maxlen, "%s%T", text, "Custom Limits", client);
+        Format(text, maxlen, "%s, %T", text, "Custom Limits", client);
     if (g_iRespawn != -1)
-        Format(text, maxlen, "%s%T", text, "Custom Respawn", client, g_iRespawn);
+        Format(text, maxlen, "%s, %T", text, "Custom Respawn", client, g_iRespawn);
     if (g_bAggressive)
-        Format(text, maxlen, "%s%T", text, "Custom Aggressive", client);
+        Format(text, maxlen, "%s, %T", text, "Custom Aggressive", client);
     if (g_iCommonLimit != -1)
-        Format(text, maxlen, "%s%T", text, "Custom Common", client, g_iCommonLimit);
+        Format(text, maxlen, "%s, %T", text, "Custom Common", client, g_iCommonLimit);
     if (HasCustomRelax())
-        Format(text, maxlen, "%s%T", text, "Custom Relax", client, g_iRelax[RELAX_MIN], g_iRelax[RELAX_MAX]);
+        Format(text, maxlen, "%s, %T", text, "Custom Relax", client, g_iRelax[RELAX_MIN], g_iRelax[RELAX_MAX]);
+
+    // 맨 앞의 ", "는 떼어낸다
+    if (text[0] != '\0')
+        Format(text, maxlen, " {default}(%s)", text[2]);
 }
 
 // 바꾼 특좀만 이름을 적고, 나머지는 기본값 하나로 묶는다
