@@ -2,16 +2,14 @@
 #pragma newdecls required
 
 #include <sourcemod>
-#include <sdktools>
 #include <left4dhooks>
 
 #define CLEANUP_DELAY    0.1
 #define ZOMBAT_MUSIC_MAX 11
-#define TEAM_SPECTATOR   1
-#define TEAM_SURVIVOR    2
+#define NO_SWITCH_LIMIT  9999
 
 // 관전으로 바뀐 뒤에도 계속 반복될 수 있는 음악. Event.Zombat_1~11 계열은 Timer_Cleanup에서 따로 끈다
-char g_sMusic[][] = {
+static const char g_sMusic[][] = {
     // 시작
     "Event.MissionStart_BaseLoop_Mall",
     "Event.MissionStart_BaseLoop_Fairgrounds",
@@ -89,6 +87,8 @@ char g_sMusic[][] = {
 };
 
 ConVar g_hConVarMessage;
+ConVar g_hConVarMaxSwitches;
+int    g_iMaxSwitches = -1;
 
 public Plugin myinfo =
 {
@@ -109,16 +109,49 @@ public void OnPluginStart()
         FCVAR_NOTIFY, true, 0.0, true, 1.0);
     AutoExecConfig(true, "l4d2_observer");
 
+    g_hConVarMaxSwitches = FindConVar("vs_max_team_switches");
+
     RegConsoleCmd("sm_ob", Cmd_Observer, "Switch to a full spectator.");
     RegConsoleCmd("sm_observer", Cmd_Observer, "Switch to a full spectator.");
 }
 
+public void OnPluginEnd()
+{
+    RestoreMaxSwitches();
+}
+
+// 죽은 봇으로 복귀하면 게임이 팀 변경 횟수를 세고, vs_max_team_switches(기본값 1)에 닿으면
+// 협동에서도 jointeam을 아무 메시지 없이 무시한다
+public void OnConfigsExecuted()
+{
+    RestoreMaxSwitches();
+    if (IsVersusType())
+        return;
+
+    g_iMaxSwitches = g_hConVarMaxSwitches.IntValue;
+    g_hConVarMaxSwitches.SetInt(NO_SWITCH_LIMIT);
+}
+
+public void OnMapEnd()
+{
+    RestoreMaxSwitches();
+}
+
+void RestoreMaxSwitches()
+{
+    if (g_iMaxSwitches == -1)
+        return;
+
+    g_hConVarMaxSwitches.SetInt(g_iMaxSwitches);
+    g_iMaxSwitches = -1;
+}
+
 Action Cmd_Observer(int client, int args)
 {
-    if (client <= 0 || !IsClientInGame(client) || IsFakeClient(client))
+    if (IsVersusType() || client <= 0 || !IsClientInGame(client) || IsFakeClient(client))
         return Plugin_Handled;
 
-    if (GetClientTeam(client) == TEAM_SPECTATOR)
+    if (GetClientTeam(client) == L4D_TEAM_SPECTATOR)
     {
         if (!IsIdle(client))
             return Plugin_Handled;
@@ -127,7 +160,7 @@ Action Cmd_Observer(int client, int args)
         L4D_TakeOverBot(client);
     }
 
-    ChangeClientTeam(client, TEAM_SPECTATOR);
+    ChangeClientTeam(client, L4D_TEAM_SPECTATOR);
     CreateTimer(CLEANUP_DELAY, Timer_Cleanup, GetClientUserId(client), TIMER_FLAG_NO_MAPCHANGE);
     if (g_hConVarMessage.BoolValue)
         PrintToChatAll("%t", "Observer Message", client);
@@ -138,12 +171,10 @@ Action Cmd_Observer(int client, int args)
 void Timer_Cleanup(Handle timer, int userid)
 {
     int client = GetClientOfUserId(userid);
-    if (client == 0 || !IsClientInGame(client) || GetClientTeam(client) != TEAM_SPECTATOR)
+    if (client == 0 || !IsClientInGame(client) || GetClientTeam(client) != L4D_TEAM_SPECTATOR)
         return;
 
     L4D_CleanupPlayerState(client);
-    if (L4D_HasPlayerControlledZombies())
-        return;
 
     for (int i = 0; i < sizeof(g_sMusic); i++)
         L4D_StopMusic(client, g_sMusic[i]);
@@ -160,14 +191,19 @@ void Timer_Cleanup(Handle timer, int userid)
     }
 }
 
+bool IsVersusType()
+{
+    return (L4D_GetGameModeType() & (GAMEMODE_VERSUS | GAMEMODE_SCAVENGE)) != 0;
+}
+
 bool IsIdle(int client)
 {
     int userid = GetClientUserId(client);
     for (int i = 1; i <= MaxClients; i++)
     {
-        if (!IsClientInGame(i) || !IsFakeClient(i) || GetClientTeam(i) != TEAM_SURVIVOR || !IsPlayerAlive(i))
+        if (!IsClientInGame(i) || !IsFakeClient(i) || GetClientTeam(i) != L4D_TEAM_SURVIVOR || !IsPlayerAlive(i))
             continue;
-        if (HasEntProp(i, Prop_Send, "m_humanSpectatorUserID") && GetEntProp(i, Prop_Send, "m_humanSpectatorUserID") == userid)
+        if (GetEntProp(i, Prop_Send, "m_humanSpectatorUserID") == userid)
             return true;
     }
     return false;
