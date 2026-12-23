@@ -324,6 +324,14 @@ int GetDefaultCommon()
     return limit;
 }
 
+bool GetDefaultAggressive()
+{
+    g_bReadingDefault = true;
+    bool aggressive   = L4D2_GetScriptValueInt("cm_AggressiveSpecials", 0) != 0;
+    g_bReadingDefault = false;
+    return aggressive;
+}
+
 int GetDefaultRelax(int index)
 {
     g_bReadingDefault = true;
@@ -706,7 +714,17 @@ void FormatSetting(int client, int type, bool showDefault, char[] text, int maxl
     }
     else if (type == CMD_AGGRESSIVE)
     {
-        FormatEx(text, maxlen, "%T", g_bAggressive ? "Aggressive On" : "Aggressive Off", client);
+        bool enabled = GetDefaultAggressive();
+        if (!g_bAggressive)
+        {
+            FormatEx(text, maxlen, "%T", enabled ? "Aggressive On Default" : "Aggressive Off Default", client);
+        }
+        else
+        {
+            FormatEx(text, maxlen, "%T", "Aggressive On", client);
+            if (showDefault)
+                Format(text, maxlen, "%s%T", text, enabled ? "On Default" : "Off Default", client);
+        }
     }
     else if (type == CMD_COMMON)
     {

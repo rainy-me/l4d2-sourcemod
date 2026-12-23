@@ -119,6 +119,16 @@
         "en"        " {olive}(default {1} ~ {2}s)"
         "ko"        " {olive}(기본값 {1} ~ {2}초)"
     }
+    "On Default"
+    {
+        "en"    " {olive}(default ON)"
+        "ko"    " {olive}(기본값 켜짐)"
+    }
+    "Off Default"
+    {
+        "en"    " {olive}(default OFF)"
+        "ko"    " {olive}(기본값 꺼짐)"
+    }
     "Slots Warning"
     {
         "#format"   "{1:d},{2:d}"
@@ -148,7 +158,12 @@
         "en"    "Aggressive SI {lightgreen}ON"
         "ko"    "공격적 특좀 {lightgreen}켜짐"
     }
-    "Aggressive Off"
+    "Aggressive On Default"
+    {
+        "en"    "Aggressive SI {olive}ON (default)"
+        "ko"    "공격적 특좀 {olive}켜짐 (기본값)"
+    }
+    "Aggressive Off Default"
     {
         "en"    "Aggressive SI {olive}OFF (default)"
         "ko"    "공격적 특좀 {olive}꺼짐 (기본값)"
