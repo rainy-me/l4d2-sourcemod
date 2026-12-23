@@ -107,7 +107,6 @@ public void OnPluginStart()
     AutoExecConfig(true, "l4d2_observer");
 
     RegConsoleCmd("sm_ob", Cmd_Observer, "Switch to a full spectator.");
-    RegConsoleCmd("sm_observer", Cmd_Observer, "Switch to a full spectator.");
 }
 
 // 죽은 봇으로 복귀하면 게임이 팀 변경 횟수를 세고, vs_max_team_switches(기본값 1)에 닿으면
