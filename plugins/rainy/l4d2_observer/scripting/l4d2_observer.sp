@@ -87,8 +87,6 @@ static const char g_sMusic[][] = {
 };
 
 ConVar g_hConVarMessage;
-ConVar g_hConVarMaxSwitches;
-int    g_iMaxSwitches = -1;
 
 public Plugin myinfo =
 {
@@ -109,41 +107,18 @@ public void OnPluginStart()
         FCVAR_NOTIFY, true, 0.0, true, 1.0);
     AutoExecConfig(true, "l4d2_observer");
 
-    g_hConVarMaxSwitches = FindConVar("vs_max_team_switches");
-
     RegConsoleCmd("sm_ob", Cmd_Observer, "Switch to a full spectator.");
     RegConsoleCmd("sm_observer", Cmd_Observer, "Switch to a full spectator.");
-}
-
-public void OnPluginEnd()
-{
-    RestoreMaxSwitches();
 }
 
 // 죽은 봇으로 복귀하면 게임이 팀 변경 횟수를 세고, vs_max_team_switches(기본값 1)에 닿으면
 // 협동에서도 jointeam을 아무 메시지 없이 무시한다
 public void OnConfigsExecuted()
 {
-    RestoreMaxSwitches();
     if (IsVersusType())
         return;
 
-    g_iMaxSwitches = g_hConVarMaxSwitches.IntValue;
-    g_hConVarMaxSwitches.SetInt(NO_SWITCH_LIMIT);
-}
-
-public void OnMapEnd()
-{
-    RestoreMaxSwitches();
-}
-
-void RestoreMaxSwitches()
-{
-    if (g_iMaxSwitches == -1)
-        return;
-
-    g_hConVarMaxSwitches.SetInt(g_iMaxSwitches);
-    g_iMaxSwitches = -1;
+    FindConVar("vs_max_team_switches").SetInt(NO_SWITCH_LIMIT);
 }
 
 Action Cmd_Observer(int client, int args)
