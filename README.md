@@ -122,58 +122,61 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
 28. [l4d2_no_survivor_bots](/plugins/rainy/l4d2_no_survivor_bots/)  
     생존자 봇을 처치하고 중도 참가자를 부활시킵니다.
 
-29. [l4d2_player_connect_notifier](/plugins/rainy/l4d2_player_connect_notifier/)  
+29. [l4d2_observer](/plugins/rainy/l4d2_observer/)  
+    !ob 명령으로 캐릭터를 봇에게 넘기고 완전한 관전자가 될 수 있도록 합니다.
+
+30. [l4d2_player_connect_notifier](/plugins/rainy/l4d2_player_connect_notifier/)  
     플레이어가 서버에 접속하면 채팅창에 알립니다.
 
-30. [l4d2_priority_sounds](/plugins/rainy/l4d2_priority_sounds/)  
+31. [l4d2_priority_sounds](/plugins/rainy/l4d2_priority_sounds/)  
     우선순위가 높은 소리가 다른 소리에 끊기지 않게 합니다.
 
-31. [l4d2_quick_healing](/plugins/rainy/l4d2_quick_healing/)  
+32. [l4d2_quick_healing](/plugins/rainy/l4d2_quick_healing/)  
     시작 은신처 내에서 1회 한정 킷을 즉시 사용할 수 있습니다.
 
-32. [l4d2_ragdoll_remover](/plugins/rainy/l4d2_ragdoll_remover/)  
+33. [l4d2_ragdoll_remover](/plugins/rainy/l4d2_ragdoll_remover/)  
     일반좀비/특수좀비의 ragdoll을 즉시 제거합니다.
 
-33. [l4d2_reserve_ammo_multiplier](/plugins/rainy/l4d2_reserve_ammo_multiplier/)  
+34. [l4d2_reserve_ammo_multiplier](/plugins/rainy/l4d2_reserve_ammo_multiplier/)  
     예비 탄약 소지량을 배율로 조정합니다.
 
-34. [l4d2_round_restart_delay](/plugins/rainy/l4d2_round_restart_delay/)  
+35. [l4d2_round_restart_delay](/plugins/rainy/l4d2_round_restart_delay/)  
     라운드 재시작 지연 시간을 조정합니다.
 
-35. [l4d2_silent_si_fix](/plugins/rainy/l4d2_silent_si_fix/)  
+36. [l4d2_silent_si_fix](/plugins/rainy/l4d2_silent_si_fix/)  
     특수좀비의 무음 문제를 고칩니다.
 
-36. [l4d2_skip_outtro](/plugins/rainy/l4d2_skip_outtro/)  
+37. [l4d2_skip_outtro](/plugins/rainy/l4d2_skip_outtro/)  
     맵 클리어 시 아웃트로를 빠르게 건너뜁니다.
 
-37. [l4d2_smoker_instant_grab_fix](/plugins/rainy/l4d2_smoker_instant_grab_fix/)  
+38. [l4d2_smoker_instant_grab_fix](/plugins/rainy/l4d2_smoker_instant_grab_fix/)  
     특정 물체 위에 서 있을 때 스모커에게 잡히면 즉시 조작이 불가능한 버그를 고칩니다.
 
-38. [l4d2_spit_fizzle](/plugins/rainy/l4d2_spit_fizzle/)  
+39. [l4d2_spit_fizzle](/plugins/rainy/l4d2_spit_fizzle/)  
     스피터가 죽거나 스태거에 걸리면 스핏 투사체가 사라집니다.
 
-39. [l4d2_static_shotgun_spread](/plugins/rainy/l4d2_static_shotgun_spread/)  
+40. [l4d2_static_shotgun_spread](/plugins/rainy/l4d2_static_shotgun_spread/)  
     샷건 펠릿을 바닐라 위력에 맞춘 고정 링 패턴으로 발사합니다.
 
-40. [l4d2_suicide](/plugins/rainy/l4d2_suicide/)  
+41. [l4d2_suicide](/plugins/rainy/l4d2_suicide/)  
     어드민 권한 없이 !kill 또는 /kill 명령을 사용할 수 있도록 합니다.
 
-41. [l4d2_tank_props_glow](/plugins/rainy/l4d2_tank_props_glow/)  
+42. [l4d2_tank_props_glow](/plugins/rainy/l4d2_tank_props_glow/)  
     탱크가 날릴 수 있는 물체에 글로우 효과를 줍니다.
 
-42. [l4d2_tank_witch_spawn_notifier](/plugins/rainy/l4d2_tank_witch_spawn_notifier/)  
+43. [l4d2_tank_witch_spawn_notifier](/plugins/rainy/l4d2_tank_witch_spawn_notifier/)  
     탱크 및 윗치의 스폰을 알립니다.
 
-43. [l4d2_tickrate_door_fix](/plugins/rainy/l4d2_tickrate_door_fix/)  
+44. [l4d2_tickrate_door_fix](/plugins/rainy/l4d2_tickrate_door_fix/)  
     틱레이트 변경에 따른 문 속도 문제를 고칩니다.
 
-44. [l4d2_unstuck](/plugins/rainy/l4d2_unstuck/)  
+45. [l4d2_unstuck](/plugins/rainy/l4d2_unstuck/)  
     끼인 플레이어가 스스로 탈출할 수 있는 명령을 제공합니다.
 
-45. [l4d2_witch_update_rate](/plugins/rainy/l4d2_witch_update_rate/)  
+46. [l4d2_witch_update_rate](/plugins/rainy/l4d2_witch_update_rate/)  
     nb_update_frequency와 관계없이 윗치의 NextBot 업데이트 빈도를 별도로 설정합니다.
 
-46. [l4d2_worker_bile_fix](/plugins/rainy/l4d2_worker_bile_fix/)  
+47. [l4d2_worker_bile_fix](/plugins/rainy/l4d2_worker_bile_fix/)  
     공사장 인부 좀비가 담즙 폭탄에 반응하도록 고칩니다.
 
 ### B. 미사용 자작 플러그인
@@ -215,121 +218,118 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
 2. drop_secondary (forward 추가)  
    <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/drop_secondary>
 
-3. l4d_afk_commands  
-   <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/l4d_afk_commands>
-
-4. l4d_ai_hunter_skeet_dmg_fix  
+3. l4d_ai_hunter_skeet_dmg_fix  
    <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/l4d_ai_hunter_skeet_dmg_fix>
 
-5. l4d_cutscene_nodamage  
+4. l4d_cutscene_nodamage  
    <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/l4d_cutscene_nodamage>
 
-6. l4d_shotgun_sound_fix (l4d2_thirdperson_state 사용)  
+5. l4d_shotgun_sound_fix (l4d2_thirdperson_state 사용)  
    <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/l4d_shotgun_sound_fix>
 
-7. l4d_witch_retreat_panic_fix  
+6. l4d_witch_retreat_panic_fix  
    <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/l4d_witch_retreat_panic_fix>
 
-8. l4d2_chainsaw_fix  
+7. l4d2_chainsaw_fix  
    <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/l4d2_chainsaw_fix>
 
-9. l4d2_item_hint  
+8. l4d2_item_hint  
    <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/l4d2_item_hint>
 
-10. l4d2_skill_detect  
-    <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/l4d2_skill_detect>
+9. l4d2_skill_detect  
+   <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/l4d2_skill_detect>
 
-11. l4dffannounce (알림 문구 수정)  
+10. l4dffannounce (알림 문구 수정)  
     <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/l4dffannounce>
 
-12. LMC_Black_and_White_Notifier (알림 문구 수정)  
+11. LMC_Black_and_White_Notifier (알림 문구 수정)  
     <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/LMC_Black_and_White_Notifier>
 
-13. physics_object_pushfix  
+12. physics_object_pushfix  
     <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/physics_object_pushfix>
 
-14. trigger_horde_notify (알림 문구 수정)  
+13. trigger_horde_notify (알림 문구 수정)  
     <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/trigger_horde_notify>
 
-15. l4d_death_item_glow (보조무기 glow 추가, 버그 수정)  
+14. l4d_death_item_glow (보조무기 glow 추가, 버그 수정)  
     <https://github.com/Target5150/MoYu_Server_Stupid_Plugins/tree/master/The%20Last%20Stand/l4d_death_item_glow>
 
-16. l4d_fix_common_shove (기본값 31 설정)  
+15. l4d_fix_common_shove (기본값 31 설정)  
     <https://github.com/Target5150/MoYu_Server_Stupid_Plugins/tree/master/The%20Last%20Stand/l4d_fix_common_shove>
 
-17. l4d_fix_stagger_dir  
+16. l4d_fix_stagger_dir  
     <https://github.com/Target5150/MoYu_Server_Stupid_Plugins/tree/master/The%20Last%20Stand/l4d_fix_stagger_dir>
 
-18. l4d_lagcomp_skeet  
+17. l4d_lagcomp_skeet  
     <https://github.com/Target5150/MoYu_Server_Stupid_Plugins/tree/master/The%20Last%20Stand/l4d_lagcomp_skeet>
 
-19. l4d_rock_invuln_duration (기본값 0 설정)  
+18. l4d_rock_invuln_duration (기본값 0 설정)  
     <https://github.com/Target5150/MoYu_Server_Stupid_Plugins/tree/master/The%20Last%20Stand/l4d_rock_invuln_duration>
 
-20. l4d_tank_damage_announce (cfg 자동 생성 추가, 버그 수정)  
+19. l4d_tank_damage_announce (cfg 자동 생성 추가, 버그 수정)  
     <https://github.com/Target5150/MoYu_Server_Stupid_Plugins/tree/master/The%20Last%20Stand/l4d_tank_damage_announce>
 
-21. l4d2_fix_jockey_hitbox (버그 수정)  
+20. l4d2_fix_jockey_hitbox (버그 수정)  
     <https://github.com/Target5150/MoYu_Server_Stupid_Plugins/tree/master/The%20Last%20Stand/l4d2_fix_jockey_hitbox>
 
-22. l4d_skip_intro (버그 수정)  
+21. l4d_skip_intro (버그 수정)  
     <https://github.com/SirPlease/L4D2-Competitive-Rework/blob/master/addons/sourcemod/scripting/l4d_skip_intro.sp>
 
-23. l4d_witch_damage_announce (버그 수정)  
+22. l4d_witch_damage_announce (버그 수정)  
     <https://github.com/SirPlease/L4D2-Competitive-Rework/blob/master/addons/sourcemod/scripting/l4d_witch_damage_announce.sp>
 
-24. l4d2_charge_target_fix (버그 수정)  
+23. l4d2_charge_target_fix (버그 수정)  
     <https://github.com/SirPlease/L4D2-Competitive-Rework/blob/master/addons/sourcemod/scripting/l4d2_charge_target_fix.sp>
 
-25. l4d2_ellis_hunter_bandaid_fix  
+24. l4d2_ellis_hunter_bandaid_fix  
     <https://github.com/SirPlease/L4D2-Competitive-Rework/blob/master/addons/sourcemod/scripting/l4d2_ellis_hunter_bandaid_fix.sp>
 
-26. l4d2_sg552_zoom_fix (버그 수정)  
+25. l4d2_sg552_zoom_fix (버그 수정)  
     <https://github.com/SirPlease/L4D2-Competitive-Rework/blob/master/addons/sourcemod/scripting/l4d2_sg552_zoom_fix.sp>
 
-27. survivor_mvp (convar 기본값 수정, 버그 수정)  
+26. survivor_mvp (convar 기본값 수정, 버그 수정)  
     <https://github.com/SirPlease/L4D2-Competitive-Rework/blob/master/addons/sourcemod/scripting/survivor_mvp.sp>
 
-28. l4d2_kill_sound (버그 수정)  
+27. l4d2_kill_sound (버그 수정)  
     <https://github.com/Hatsune-Imagine/l4d2-plugins/tree/main/l4d2_kill_sound>
 
-29. l4d2_a2s_fix (버그 수정)  
+28. l4d2_a2s_fix (버그 수정)  
     <https://github.com/lakwsh/l4d2_vomit_fix/blob/master/l4d2_a2s_fix.sp>
 
-30. l4d2_parseline_fix  
+29. l4d2_parseline_fix  
     <https://github.com/xiaolinRM/L4D2Plugins/tree/main/l4d2_parseline_fix>
 
-31. l4d2_posesync (로직 수정)  
+30. l4d2_posesync (로직 수정)  
     <https://github.com/Thumos96/L4D2-Pose-Parameter-Lag-Compensation-Fix>
 
-32. Explosion Announcer  
+31. Explosion Announcer  
     <https://forums.alliedmods.net/showthread.php?t=328006>
 
-33. Gear Transfer (버그 수정)  
+32. Gear Transfer (버그 수정)  
     <https://forums.alliedmods.net/showthread.php?t=137616>
 
-34. l4d_path_to_goal  
+33. l4d_path_to_goal  
     <https://forums.alliedmods.net/showthread.php?t=352685>
 
-35. l4d2_bugfix_deathspit (버그 수정)  
+34. l4d2_bugfix_deathspit (버그 수정)  
     <https://forums.alliedmods.net/showthread.php?p=2827186>
 
-36. l4d2_pistol_reload_empty_fix  
+35. l4d2_pistol_reload_empty_fix  
     <https://forums.alliedmods.net/showthread.php?t=320496>
 
-37. noteam_nudging (앉은 봇도 밀리지 않게 수정)  
+36. noteam_nudging (앉은 봇도 밀리지 않게 수정)  
     <https://forums.alliedmods.net/showthread.php?p=2758622>
 
-38. Shove Direction Fix  
+37. Shove Direction Fix  
     <https://forums.alliedmods.net/showthread.php?p=2675039>
 
-39. Throwable Announcer (버그 수정)  
+38. Throwable Announcer (버그 수정)  
     <https://forums.alliedmods.net/showthread.php?p=2719564>
 
-40. Upgrade Ammo Pack Deploy Announce  
+39. Upgrade Ammo Pack Deploy Announce  
     <https://forums.alliedmods.net/showthread.php?p=2797826>
 
-41. weapon_give_no_auto_switch  
+40. weapon_give_no_auto_switch  
     <https://forums.alliedmods.net/showthread.php?t=341173>
 
 ### D. 라이브러리

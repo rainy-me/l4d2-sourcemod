@@ -1,0 +1,9 @@
+"Phrases"
+{
+    "Observer Message"
+    {
+        "#format"   "{1:N}"
+        "en"        "{1} is now an observer."
+        "ko"        "{1} 님이 옵저버가 되었습니다."
+    }
+}
