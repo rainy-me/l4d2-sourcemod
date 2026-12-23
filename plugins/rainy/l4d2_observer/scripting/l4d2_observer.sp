@@ -6,7 +6,6 @@
 
 #define CLEANUP_DELAY    0.1
 #define ZOMBAT_MUSIC_MAX 11
-#define NO_SWITCH_LIMIT  9999
 
 // 관전으로 바뀐 뒤에도 계속 반복될 수 있는 음악. Event.Zombat_1~11 계열은 Timer_Cleanup에서 따로 끈다
 static const char g_sMusic[][] = {
@@ -118,7 +117,7 @@ public void OnConfigsExecuted()
     if (IsVersusType())
         return;
 
-    FindConVar("vs_max_team_switches").SetInt(NO_SWITCH_LIMIT);
+    FindConVar("vs_max_team_switches").SetInt(9999);
 }
 
 Action Cmd_Observer(int client, int args)
