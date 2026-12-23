@@ -15,7 +15,7 @@ public Plugin myinfo =
     name        = "L4D2 No Survivor Bots",
     author      = "Rainy",
     description = "생존자 봇을 처치하고 중도 참가자를 부활시킵니다.",
-    version     = "1.0.0",
+    version     = "1.1.0",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_no_survivor_bots"
 };
 
@@ -26,9 +26,6 @@ public void OnPluginStart()
         "1=ON, 0=OFF",
         FCVAR_NONE, true, 0.0, true, 1.0);
     AutoExecConfig(true, "l4d2_no_survivor_bots");
-
-    RegAdminCmd("sm_killbots", Cmd_Killbots, ADMFLAG_ROOT, "Kill bot survivors");
-    RegAdminCmd("sm_kb", Cmd_Killbots, ADMFLAG_ROOT, "Kill bot survivors");
 }
 
 public void OnClientPutInServer(int client)
@@ -57,12 +54,6 @@ public void L4D_OnFirstSurvivorLeftSafeArea_Post(int client)
 bool IsEnabled()
 {
     return g_hConVarEnable.BoolValue && !(L4D_GetGameModeType() & (GAMEMODE_VERSUS | GAMEMODE_SCAVENGE));
-}
-
-Action Cmd_Killbots(int client, int args)
-{
-    KillBots();
-    return Plugin_Handled;
 }
 
 Action Timer_RespawnNewPlayer(Handle timer, int userid)
@@ -107,7 +98,6 @@ void RespawnNewPlayer(int client)
     L4D2_VScriptWrapper_ReviveByDefib(client);
     SetEntityHealth(client, GetEntProp(client, Prop_Data, "m_iMaxHealth"));
     GivePlayerItem(client, "weapon_smg_silenced");
-    GivePlayerItem(client, "weapon_first_aid_kit");
 
     int target = GetLowestFlowSurvivor(client);
     if (target != -1)
