@@ -15,6 +15,9 @@
 #define MAX_RELAX   999
 #define SLOT_MARGIN 5
 
+// 디렉터는 최대 특좀 수가 이보다 적어도 스폰 슬롯을 이만큼 유지한다
+#define MIN_SPAWN_SLOTS 3
+
 enum
 {
     CMD_HARD,
@@ -58,7 +61,7 @@ public Plugin myinfo =
     name        = "L4D2 Hard X System",
     author      = "Rainy",
     description = "하드 모드를 적용합니다.",
-    version     = "1.5.2",
+    version     = "1.5.3",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_hard_x_system"
 };
 
@@ -205,6 +208,7 @@ Action OverrideScriptValue(const char[] key, any &retVal, bool isFloat)
     else if (StrEqual(key, "cm_SpecialRespawnInterval"))
     {
         value = GetRespawnInterval();
+        HoldSpareSlots(float(value));
     }
     else if (StrEqual(key, "cm_AggressiveSpecials"))
     {
@@ -244,6 +248,30 @@ Action OverrideScriptValue(const char[] key, any &retVal, bool isFloat)
     else
         retVal = value;
     return Plugin_Handled;
+}
+
+// 레벨이 MIN_SPAWN_SLOTS보다 낮으면 남는 슬롯의 대기 시간이 이미 끝나 있어, 특좀이 죽자마자 다른 종류가 스폰된다.
+// 디렉터는 슬롯을 검사하기 직전마다 리스폰 간격을 물으므로, 그때 남는 슬롯의 대기 시간을 계속 미룬다.
+void HoldSpareSlots(float interval)
+{
+    if (g_iLevel >= MIN_SPAWN_SLOTS)
+        return;
+
+    // CDirector에서 슬롯 배열(CUtlVectorFixedGrowable<CountdownTimer, 3>)은 차저 스폰 타이머 바로 뒤에 있다
+    Address timer = view_as<Address>(L4D2Direct_GetSIClassSpawnTimer(view_as<int>(L4D2ZombieClass_Charger)));
+    if (timer == Address_Null)
+        return;
+
+    Address vector = timer + view_as<Address>(12);
+    Address slots  = LoadFromAddress(vector, NumberType_Int32);
+    int     count  = LoadFromAddress(vector + view_as<Address>(52), NumberType_Int32);
+
+    // 게임 업데이트로 구조가 바뀌면 엉뚱한 메모리를 건드리지 않는다
+    if (slots == Address_Null || count < MIN_SPAWN_SLOTS || count > MAXPLAYERS)
+        return;
+
+    for (int i = g_iLevel; i < count; i++)
+        CTimer_SetTimestamp(view_as<CountdownTimer>(slots + view_as<Address>(i * 12)), GetGameTime() + interval);
 }
 
 int FindLimitKey(const char[] key)
