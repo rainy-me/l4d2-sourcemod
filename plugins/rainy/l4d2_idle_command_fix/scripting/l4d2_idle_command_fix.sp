@@ -48,8 +48,8 @@ public void OnPluginStart()
 
 public void OnConfigsExecuted()
 {
-    // 대전(versus, teamversus, 대전 계열 변이)에서는 작동하지 않는다
-    if (L4D_GetGameModeType() == GAMEMODE_VERSUS)
+    // 대전(versus, teamversus, 대전 계열 변이)과 스캐빈지에서는 작동하지 않는다
+    if (IsVersusType())
         return;
 
     FindConVar("allow_all_bot_survivor_team").SetInt(1);
@@ -74,8 +74,8 @@ void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 
 Action Cmd_ForceIdle(int client, int args)
 {
-    // 대전에서는 게임 기본 처리에 맡긴다
-    if (L4D_GetGameModeType() == GAMEMODE_VERSUS)
+    // 대전과 스캐빈지에서는 게임 기본 처리에 맡긴다
+    if (IsVersusType())
         return Plugin_Continue;
 
     if (!IsClient(client) || !IsClientInGame(client) || IsFakeClient(client) || !IsPlayerAlive(client))
@@ -104,6 +104,11 @@ Action Cmd_ForceIdle(int client, int args)
 public Action OnGoAwayFromKeyboard(int client)
 {
     return GetClientCount(false) < MaxClients ? Plugin_Continue : Plugin_Handled;
+}
+
+bool IsVersusType()
+{
+    return (L4D_GetGameModeType() & (GAMEMODE_VERSUS | GAMEMODE_SCAVENGE)) != 0;
 }
 
 int GetAliveSurvivorCount()

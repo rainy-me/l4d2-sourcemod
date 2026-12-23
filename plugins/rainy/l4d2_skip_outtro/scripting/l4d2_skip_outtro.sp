@@ -40,10 +40,10 @@ void Event_FinaleWin(Event event, const char[] name, bool dontBroadcast)
         CreateTimer(0.1, Timer_OuttroStatsDone, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
 }
 
-// 대전(versus, teamversus, 대전 계열 변이)에서는 작동하지 않는다
+// 대전(versus, teamversus, 대전 계열 변이)과 스캐빈지에서는 작동하지 않는다
 bool IsEnabled()
 {
-    return g_hConVarEnable.BoolValue && L4D_GetGameModeType() != GAMEMODE_VERSUS;
+    return g_hConVarEnable.BoolValue && !IsVersusType();
 }
 
 Action Timer_OuttroStatsDone(Handle timer)
@@ -55,4 +55,9 @@ Action Timer_OuttroStatsDone(Handle timer)
             FakeClientCommand(i, "outtro_stats_done");
     }
     return Plugin_Continue;
+}
+
+bool IsVersusType()
+{
+    return (L4D_GetGameModeType() & (GAMEMODE_VERSUS | GAMEMODE_SCAVENGE)) != 0;
 }

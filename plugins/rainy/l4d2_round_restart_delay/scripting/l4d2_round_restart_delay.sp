@@ -85,8 +85,8 @@ void Event_RoundEnd(Event event, const char[] name, bool dontBroadcast)
     if (event.GetInt("reason") != REASON_DEFEAT)
         return;
 
-    // 대전(versus, teamversus, 대전 계열 변이)에서는 작동하지 않는다
-    if (L4D_GetGameModeType() == GAMEMODE_VERSUS)
+    // 대전(versus, teamversus, 대전 계열 변이)과 스캐빈지에서는 작동하지 않는다
+    if (IsVersusType())
         return;
 
     HX_CountdownTimer timer = GetScenarioRestartTimer();
@@ -94,4 +94,9 @@ void Event_RoundEnd(Event event, const char[] name, bool dontBroadcast)
         return;
 
     timer.Start(g_fDelay);
+}
+
+bool IsVersusType()
+{
+    return (L4D_GetGameModeType() & (GAMEMODE_VERSUS | GAMEMODE_SCAVENGE)) != 0;
 }

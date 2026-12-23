@@ -53,7 +53,7 @@ public void L4D_OnFirstSurvivorLeftSafeArea_Post(int client)
 // 대전(versus, teamversus, 대전 계열 변이)과 스캐빈지에서는 작동하지 않는다
 bool IsEnabled()
 {
-    return g_hConVarEnable.BoolValue && !(L4D_GetGameModeType() & (GAMEMODE_VERSUS | GAMEMODE_SCAVENGE));
+    return g_hConVarEnable.BoolValue && !IsVersusType();
 }
 
 Action Timer_RespawnNewPlayer(Handle timer, int userid)
@@ -112,6 +112,11 @@ void RespawnNewPlayer(int client)
 
 // Helpers
 // ------------------------------------
+bool IsVersusType()
+{
+    return (L4D_GetGameModeType() & (GAMEMODE_VERSUS | GAMEMODE_SCAVENGE)) != 0;
+}
+
 int GetLowestFlowSurvivor(int exclude)
 {
     int   best = -1;
