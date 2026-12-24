@@ -19,7 +19,7 @@ ConVar      g_hConVarAutoConvars;
 
 bool        g_bRoundEnded;
 bool        g_bEmitting[MAXPLAYERS + 1];
-bool        g_bIdleCue[MAXPLAYERS + 1];     // 지난 틱에 헌터가 웅크리고 있었는지, 자키가 생존자를 보고 있었는지
+bool        g_bIdleCue[MAXPLAYERS + 1];     // 헌터의 웅크림이나 자키의 생존자 포착을 이미 처리했는지
 float       g_fAlertTime[MAXPLAYERS + 1];
 float       g_fJockeyCueTime[MAXPLAYERS + 1];
 Handle      g_hIdleTimer[MAXPLAYERS + 1];
@@ -186,8 +186,7 @@ public void OnPlayerRunCmdPost(int client, int buttons, int impulse, const float
         if (zombieClass == L4D2ZombieClass_Hunter || GetEngineTime() - g_fJockeyCueTime[client] >= JOCKEY_IDLE_INTERVAL)
         {
             g_fJockeyCueTime[client] = GetEngineTime();
-            CreateIdleTimer(client);
-            TriggerTimer(g_hIdleTimer[client], true);
+            PlayIdleNow(client);
         }
     }
     else if (!cue && g_bIdleCue[client] && zombieClass == L4D2ZombieClass_Hunter)
@@ -373,6 +372,12 @@ void CreateIdleTimer(int client)
         g_hIdleTimer[client] = CreateTimer(interval, Timer_Idle, client, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
 }
 
+void PlayIdleNow(int client)
+{
+    CreateIdleTimer(client);
+    TriggerTimer(g_hIdleTimer[client], true);
+}
+
 Action Timer_Idle(Handle timer, any client)
 {
     if (!IsInfected(client) || !IsPlayerAlive(client))
@@ -422,18 +427,19 @@ Action Timer_RecoverIdle(Handle timer)
         if (GetIdleInterval(zombieClass) == 0.0 || (zombieClass == L4D2ZombieClass_Hunter && !CanHunterGrowl(i)))
             continue;
 
-        CreateIdleTimer(i);
         // 차저는 돌진을 쓸 때 타이머를 지우므로, 돌진 직전에 소리가 나지 않게 한 주기 뒤부터 낸다
-        if (zombieClass != L4D2ZombieClass_Charger)
-            TriggerTimer(g_hIdleTimer[i], true);
+        if (zombieClass == L4D2ZombieClass_Charger)
+            CreateIdleTimer(i);
+        else
+            PlayIdleNow(i);
     }
     return Plugin_Continue;
 }
 
-void EmitRandom(int client, const char[][] sounds, int count, int level, int pitchMin, int pitchMax, float volume = 1.0, int channel = SNDCHAN_VOICE)
+void EmitRandom(int client, const char[][] sounds, int count, int level, int pitchMin, int pitchMax, float volume = 1.0)
 {
     g_bEmitting[client] = true;
-    EmitSoundToAll(sounds[GetRandomInt(0, count - 1)], client, channel, level, SND_NOFLAGS, volume, GetRandomInt(pitchMin, pitchMax));
+    EmitSoundToAll(sounds[GetRandomInt(0, count - 1)], client, SNDCHAN_VOICE, level, SND_NOFLAGS, volume, GetRandomInt(pitchMin, pitchMax));
     g_bEmitting[client] = false;
 }
 
