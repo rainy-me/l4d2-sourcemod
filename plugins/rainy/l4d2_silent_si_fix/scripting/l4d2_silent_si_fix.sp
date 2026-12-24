@@ -164,7 +164,7 @@ public void OnClientDisconnect(int client)
 
 public void OnPlayerRunCmdPost(int client, int buttons, int impulse, const float vel[3], const float angles[3], int weapon, int subtype, int cmdnum, int tickcount, int seed, const int mouse[2])
 {
-    if (!IsInfected(client) || !IsPlayerAlive(client) || L4D_IsPlayerGhost(client))
+    if (g_bRoundEnded || !IsInfected(client) || !IsPlayerAlive(client) || L4D_IsPlayerGhost(client))
         return;
 
     L4D2ZombieClassType zombieClass = L4D2_GetPlayerZombieClass(client);
@@ -324,9 +324,11 @@ void HandleSpawned(int client)
         }
     }
 
-    // 헌터는 idle 소리가 없고 웅크릴 때만 growl을 낸다
-    if (zombieClass != L4D2ZombieClass_Hunter)
-        CreateIdleTimer(client);
+    // 헌터가 웅크린 채 스폰하면 alert가 끊기지 않게 growl을 한 주기 뒤부터 낸다
+    if (zombieClass == L4D2ZombieClass_Hunter)
+        g_bIdleCue[client] = true;
+
+    CreateIdleTimer(client);
 }
 
 void Event_PlayerDeath(Event event, const char[] name, bool dontBroadcast)
@@ -363,6 +365,8 @@ void Event_ChargerChargeEnd(Event event, const char[] name, bool dontBroadcast)
 void CreateIdleTimer(int client)
 {
     delete g_hIdleTimer[client];
+    if (g_bRoundEnded)
+        return;
 
     float interval = GetIdleInterval(L4D2_GetPlayerZombieClass(client));
     if (interval > 0.0)
