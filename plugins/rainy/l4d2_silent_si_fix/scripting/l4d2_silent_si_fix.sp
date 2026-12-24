@@ -96,7 +96,7 @@ public Plugin myinfo =
 {
     name        = "L4D2 Silent SI Fix",
     author      = "Rainy",
-    description = "특수좀비의 무음 문제를 고칩니다.",
+    description = "특수좀비의 무음 문제를 고칩니다. l4d2_priority_sounds와 함께 쓰는 것을 권장합니다.",
     version     = "1.0.1",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_silent_si_fix"
 };

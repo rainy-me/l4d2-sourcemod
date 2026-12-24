@@ -144,7 +144,7 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
     라운드 재시작 지연 시간을 조정합니다.
 
 36. [l4d2_silent_si_fix](/plugins/rainy/l4d2_silent_si_fix/)  
-    특수좀비의 무음 문제를 고칩니다.
+    특수좀비의 무음 문제를 고칩니다. l4d2_priority_sounds와 함께 쓰는 것을 권장합니다.
 
 37. [l4d2_skip_outtro](/plugins/rainy/l4d2_skip_outtro/)  
     맵 클리어 시 아웃트로를 빠르게 건너뜁니다.
