@@ -20,7 +20,7 @@ public Plugin myinfo =
     author      = "Rainy",
     description = "죽은 특수좀비 봇을 즉시 추방하여 리스폰이 지연되지 않게 합니다.",
     version     = "1.0.0",
-    url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_kick_dead_si"
+    url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/archive/l4d2_kick_dead_si"
 };
 
 public void OnPluginStart()
