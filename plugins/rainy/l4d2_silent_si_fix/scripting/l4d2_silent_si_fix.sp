@@ -6,11 +6,11 @@
 #include <left4dhooks>
 
 #define SMOKER_IDLE_INTERVAL  2.45
-#define HUNTER_GROWL_INTERVAL 2.6    // 헌터는 idle 소리가 없고, 웅크리는 동안 growl을 낸다
+#define HUNTER_GROWL_INTERVAL 2.6       // 헌터는 idle 소리가 없고, 웅크리는 동안 growl을 낸다
 #define JOCKEY_IDLE_INTERVAL  1.7
 #define CHARGER_IDLE_INTERVAL 1.7
-#define RECOVERY_INTERVAL     0.5    // 소리 타이머가 사라진 특수좀비를 찾는 간격
-#define JOCKEY_CUE_RANGE      500.0    // 자키가 이 거리 안에서 생존자를 보면 idle 소리를 즉시 낸다
+#define RECOVERY_INTERVAL     0.5       // 소리 타이머가 사라진 특수좀비를 찾는 간격
+#define JOCKEY_CUE_RANGE      500.0     // 자키가 이 거리 안에서 생존자를 보면 idle 소리를 즉시 낸다
 
 // 플러그인이 alert를 낸 뒤 이 시간 동안 엔진의 alert를 막는다 (가장 긴 alert가 약 3초)
 #define ALERT_BLOCK_TIME      3.0
@@ -180,6 +180,10 @@ public void OnPlayerRunCmdPost(int client, int buttons, int impulse, const float
 
     if (cue && !g_bIdleCue[client])
     {
+        // 헌터가 공중에서 웅크렸으면 착지할 때까지 기다렸다가 소리를 낸다
+        if (zombieClass == L4D2ZombieClass_Hunter && !CanHunterGrowl(client))
+            return;
+
         // 자키가 모퉁이에서 보였다 안 보였다 할 때 소리가 연달아 끊기지 않게 한 주기 안에는 다시 내지 않는다
         if (zombieClass == L4D2ZombieClass_Hunter || GetEngineTime() - g_fJockeyCueTime[client] >= JOCKEY_IDLE_INTERVAL)
         {
@@ -344,8 +348,12 @@ void Event_PlayerDeath(Event event, const char[] name, bool dontBroadcast)
 
 public void L4D_ActivateAbility_Hunter_Post(int client, int ability)
 {
-    if (IsInfected(client))
-        CreateIdleTimer(client);
+    if (!IsInfected(client))
+        return;
+
+    // 공중에서 웅크린 채 덮쳤을 때 착지하자마자 growl 소리가 나지 않게 한다
+    g_bIdleCue[client] = true;
+    CreateIdleTimer(client);
 }
 
 public void L4D2_ActivateAbility_Charger_Post(int client, int ability)
