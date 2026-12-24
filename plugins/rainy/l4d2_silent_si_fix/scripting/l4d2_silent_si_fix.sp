@@ -9,6 +9,7 @@
 #define HUNTER_GROWL_INTERVAL 2.6    // 헌터는 idle 소리가 없고, 웅크리는 동안 growl을 낸다
 #define JOCKEY_IDLE_INTERVAL  1.7
 #define CHARGER_IDLE_INTERVAL 1.7
+#define RECOVERY_INTERVAL     0.5    // 소리 타이머가 사라진 특수좀비를 찾는 간격
 #define JOCKEY_CUE_RANGE      500.0    // 자키가 이 거리 안에서 생존자를 보면 idle 소리를 즉시 낸다
 
 // 플러그인이 alert를 낸 뒤 이 시간 동안 엔진의 alert를 막는다 (가장 긴 alert가 약 3초)
@@ -16,6 +17,7 @@
 
 ConVar      g_hConVarAutoConvars;
 
+bool        g_bRoundEnded;
 bool        g_bEmitting[MAXPLAYERS + 1];    // 플러그인이 직접 소리를 내는 중인지
 bool        g_bIdleCue[MAXPLAYERS + 1];     // 지난 틱에 헌터가 웅크리고 있었는지, 자키가 생존자를 보고 있었는지
 float       g_fAlertTime[MAXPLAYERS + 1];
@@ -95,7 +97,7 @@ public Plugin myinfo =
     name        = "L4D2 Silent SI Fix",
     author      = "Rainy",
     description = "특수좀비의 무음 문제를 고칩니다.",
-    version     = "1.0.0",
+    version     = "1.0.1",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_silent_si_fix"
 };
 
@@ -108,10 +110,12 @@ public void OnPluginStart()
     AutoExecConfig(true, "l4d2_silent_si_fix");
 
     AddNormalSoundHook(SoundHook_Normal);
+    HookEvent("round_start", Event_RoundStart);
     HookEvent("round_end", Event_RoundEnd);
     HookEvent("player_spawn", Event_PlayerSpawn);
     HookEvent("player_death", Event_PlayerDeath);
     HookEvent("charger_charge_end", Event_ChargerChargeEnd);
+    CreateTimer(RECOVERY_INTERVAL, Timer_RecoverIdle, _, TIMER_REPEAT);
 }
 
 public void OnConfigsExecuted()
@@ -130,6 +134,8 @@ public void OnConfigsExecuted()
 
 public void OnMapStart()
 {
+    g_bRoundEnded = false;
+
     PrecacheSounds(g_sSmokerAlert, sizeof(g_sSmokerAlert));
     PrecacheSounds(g_sHunterAlert, sizeof(g_sHunterAlert));
     PrecacheSounds(g_sJockeyAlert, sizeof(g_sJockeyAlert));
@@ -143,9 +149,18 @@ public void OnMapStart()
     {
         // TIMER_FLAG_NO_MAPCHANGE로 이미 닫힌 핸들이라 delete하면 안 된다
         g_hIdleTimer[i] = null;
-        // 게임 시간이 맵마다 0부터 다시 시작한다
-        g_fAlertTime[i] = 0.0;
+        // 게임 시간이 맵마다 0부터 다시 시작하므로, 맵 시작 직후의 alert도 막히지 않게 음수로 둔다
+        g_fAlertTime[i] = -10.0;
     }
+}
+
+public void OnClientDisconnect(int client)
+{
+    // 같은 번호로 들어오는 다음 클라이언트에게 상태가 넘어가지 않게 한다
+    delete g_hIdleTimer[client];
+    g_bIdleCue[client]       = false;
+    g_fAlertTime[client]     = -10.0;
+    g_fJockeyCueTime[client] = 0.0;
 }
 
 public void OnPlayerRunCmdPost(int client, int buttons, int impulse, const float vel[3], const float angles[3], int weapon, int subtype, int cmdnum, int tickcount, int seed, const int mouse[2])
@@ -191,8 +206,14 @@ bool TraceFilter_NoPlayers(int entity, int contentsMask)
     return entity > MaxClients;
 }
 
+void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
+{
+    g_bRoundEnded = false;
+}
+
 void Event_RoundEnd(Event event, const char[] name, bool dontBroadcast)
 {
+    g_bRoundEnded = true;
     for (int i = 0; i <= MAXPLAYERS; i++)
     {
         g_bIdleCue[i] = false;
@@ -366,16 +387,46 @@ Action Timer_Idle(Handle timer, any client)
         case L4D2ZombieClass_Smoker:
             EmitRandom(client, g_sSmokerIdle, sizeof(g_sSmokerIdle), 85, 95, 105, 0.9);
         case L4D2ZombieClass_Hunter:
-            EmitRandom(client, g_sHunterGrowl, sizeof(g_sHunterGrowl), 85, 90, 105);
+        {
+            if (CanHunterGrowl(client))
+                EmitRandom(client, g_sHunterGrowl, sizeof(g_sHunterGrowl), 85, 90, 105);
+        }
         case L4D2ZombieClass_Jockey:
             EmitRandom(client, g_sJockeyIdle, sizeof(g_sJockeyIdle), 105, 100, 100);
         case L4D2ZombieClass_Charger:
-            EmitRandom(client, g_sChargerIdle, sizeof(g_sChargerIdle), 85, 95, 105);
+        {
+            // 돌진하는 동안에는 idle 소리를 내지 않는다
+            if (!IsCharging(client))
+                EmitRandom(client, g_sChargerIdle, sizeof(g_sChargerIdle), 85, 95, 105);
+        }
         default:
         {
             g_hIdleTimer[client] = null;
             return Plugin_Stop;
         }
+    }
+    return Plugin_Continue;
+}
+
+// 소리 타이머가 없는 스모커·헌터·자키·차저에게 타이머를 다시 만들어 준다
+Action Timer_RecoverIdle(Handle timer)
+{
+    if (g_bRoundEnded)
+        return Plugin_Continue;
+
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (g_hIdleTimer[i] != null || !IsInfected(i) || !IsPlayerAlive(i) || L4D_IsPlayerGhost(i))
+            continue;
+
+        L4D2ZombieClassType zombieClass = L4D2_GetPlayerZombieClass(i);
+        if (GetIdleInterval(zombieClass) == 0.0 || (zombieClass == L4D2ZombieClass_Hunter && !CanHunterGrowl(i)))
+            continue;
+
+        CreateIdleTimer(i);
+        // 차저는 돌진을 쓸 때 타이머를 지우므로, 돌진 직전에 소리가 나지 않게 한 주기 뒤부터 낸다
+        if (zombieClass != L4D2ZombieClass_Charger)
+            TriggerTimer(g_hIdleTimer[i], true);
     }
     return Plugin_Continue;
 }
@@ -406,6 +457,18 @@ bool CanSeeSurvivor(int client)
             return true;
     }
     return false;
+}
+
+// 땅에서 웅크리고 있고 생존자를 덮치고 있지 않으면 true
+bool CanHunterGrowl(int client)
+{
+    return (GetClientButtons(client) & IN_DUCK) != 0 && (GetEntityFlags(client) & FL_ONGROUND) != 0 && L4D_GetVictimHunter(client) <= 0;
+}
+
+bool IsCharging(int client)
+{
+    int ability = GetEntPropEnt(client, Prop_Send, "m_customAbility");
+    return ability != -1 && HasEntProp(ability, Prop_Send, "m_isCharging") && GetEntProp(ability, Prop_Send, "m_isCharging") != 0;
 }
 
 float GetIdleInterval(L4D2ZombieClassType zombieClass)
