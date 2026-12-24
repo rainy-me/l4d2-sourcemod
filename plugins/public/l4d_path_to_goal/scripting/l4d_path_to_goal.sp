@@ -22,18 +22,16 @@
 #define _PTG_IMPLEMENTATION
 #include <l4d_path_to_goal>
 
-#define PLUGIN_VERSION 			"2.10 2026-12-11"
+#define PLUGIN_VERSION 			"2.39 2026-12-24"
 
 public Plugin myinfo =
 {
 	name = "[L4D1/L4D2] Path To Goal",
 	author = "gvazdas, zyiks",
-	description = "Automatic path to goal indicator for Survivor team.",
+	description = "Draw survivor path to goal (Campaign gamemodes only).",
 	version = PLUGIN_VERSION,
 	url = "https://forums.alliedmods.net/showthread.php?t=352685, https://codeberg.org/gvazdas/l4d2_zombie_master"
 }
-
-bool g_bLate;
 
 // Called before OnPluginStart, in case the plugin wants to check for load failure. 
 public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max)
@@ -69,10 +67,12 @@ public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max
 public void OnPluginStart()
 {
     ProcessOrder = new ArrayList();
+    CustomStyleMap = new StringMap();
     
     LoadTranslations("l4d_path_to_goal.phrases");
     LoadTranslations("common.phrases");
     LoadSDK();
+    ReadData();
 
     RegConsoleCmd("path_to_goal",       CmdRequestGuide, "Draw survivor path to goal.");
     RegConsoleCmd("pathtogoal",         CmdRequestGuide, "Draw survivor path to goal.");
@@ -91,7 +91,7 @@ public void OnPluginStart()
     #if DEBUG
     RegAdminCmd("l4d_path_to_goal_validate", CmdValidate, ADMFLAG_ROOT,"Print validation results for cell index if provided, or closest cell to player.");
     #endif
-    RegAdminCmd("l4d_path_to_goal_recomputeflow", CmdRecomputeFlow, ADMFLAG_ROOT,"Force TerrorNavMesh::RecomputeFlowDistances to fire.");
+    RegAdminCmd("l4d_path_to_goal_recomputeflow", CmdRecomputeFlow, ADMFLAG_ROOT,"Fire TerrorNavMesh::RecomputeFlowDistances.");
 
     g_hCvarEnable = CreateConVar("l4d_path_to_goal_enable", "1",
     "0=OFF, 1=ON.",
@@ -99,40 +99,56 @@ public void OnPluginStart()
     g_hCvarEnable.AddChangeHook(ConVarChanged_Cvars);
   	
     g_hCvarMax = CreateConVar("l4d_path_to_goal_max", "16",
-    "Max ptg beams per request. Lower this if your server is lagging. Do not increase past 32 unless you know what you are doing.",FCVAR_NOTIFY, true, 1.0, true, 256.0);
+    "Max PTG beams per request. Lower this if your server is lagging. Do not increase past 32 unless you know what you are doing.",
+    FCVAR_NOTIFY, true, 1.0, true, MAX_BEAMS*1.0);
 
     g_hCvarSurvivors = CreateConVar("l4d_path_to_goal_survivor", "1",
-    "Allow survivors to request ptg.",
+    "Allow survivors to request PTG.",
     FCVAR_NOTIFY, true, 0.0, true, 1.0);
 
     g_hCvarInfected = CreateConVar("l4d_path_to_goal_infected", "1",
-    "Allow infected to request ptg.",
+    "Allow infected to request PTG.",
     FCVAR_NOTIFY, true, 0.0, true, 1.0);
 
     g_hCvarSpec = CreateConVar("l4d_path_to_goal_spec", "0",
-    "Allow observers/spectators to request ptg.",
+    "Allow observers/spectators to request PTG.",
     FCVAR_NOTIFY, true, 0.0, true, 1.0);
 
     g_hCvarAlive = CreateConVar("l4d_path_to_goal_alive", "1",
-    "Allow ptg request based on alive state: 0=all,1=alive only,2=dead only.",
+    "Allow PTG request based on alive state: 0=all, 1=alive only, 2=dead only.",
     FCVAR_NOTIFY, true, 0.0, true, 2.0);
 
     g_hCvarBudget = CreateConVar("l4d_path_to_goal_budget", "0.5",
-    "CPU budget in ms per GameFrame. Bigger budget draws beams faster at the expense of server lag. 0 for infinite budget.",
+    "CPU budget in ms per GameFrame. Bigger budget draws PTG faster at the expense of server lag. 0 for infinite budget.",
     FCVAR_NOTIFY, true, 0.0, true, 1000.0);
 
     g_hCvarFinale = CreateConVar("l4d_path_to_goal_finale", "1",
-    "On Finale maps, connect ptg to rescue vehicle... 0: ALWAYS, 1: FINALE STARTED, 2: RESCUE ARRIVED, 3: NEVER",
+    "On Finale maps, connect PTG to rescue vehicle... 0: ALWAYS, 1: FINALE STARTED, 2: RESCUE ARRIVED, 3: NEVER",
     FCVAR_NOTIFY, true, 0.0, true, 3.0);
     g_hCvarFinale.AddChangeHook(ConVarFinaleSetting);
 
     g_hCvarFinaleAuto = CreateConVar("l4d_path_to_goal_finale_auto", "0",
-    "Automatically draw ptg to rescue vehicle for all clients. l4d_path_to_goal_finale must be less than 3.",
+    "Automatically draw PTG to rescue vehicle for all clients. l4d_path_to_goal_finale must be less than 3.",
     FCVAR_NOTIFY, true, 0.0, true, 1.0);
 
     g_hCvarCooldown = CreateConVar("l4d_path_to_goal_cooldown", "2.0",
-    "Cooldown in seconds between ptg calls. 0 for no cooldown. Zombie Master ignores cooldown.",
+    "Cooldown in seconds between PTG calls. 0 for no cooldown. Zombie Master ignores this cooldown.",
     FCVAR_NOTIFY, true, 0.0, true, 1000.0);
+
+    g_hCvarCustom = CreateConVar("l4d_path_to_goal_custom", CUSTOM_MATERIAL_DEFAULT,
+    "Path to .vmt and .vtf inside /materials folder for custom beam style. If these are not in the base game: server needs fastdl, clients need Custom Content All.",
+    FCVAR_NOTIFY);
+    g_hCvarCustom.AddChangeHook(ConVarChangedCustom);
+
+    g_hCvarTighten = CreateConVar("l4d_path_to_goal_tighten", "1.0",
+    "Tighten static guide. Do not change this unless you understand the consequences.",
+    FCVAR_NOTIFY, true, 0.0, true, 1.0);
+    g_hCvarTighten.AddChangeHook(ConVarPrepSetting);
+
+    g_hCvarFix = CreateConVar("l4d_path_to_goal_fix", "1.0",
+    "Fix poorly connected static guide cells. Do not change this unless you understand the consequences.",
+    FCVAR_NOTIFY, true, 0.0, true, 1.0);
+    g_hCvarFix.AddChangeHook(ConVarPrepSetting);
 
   	g_hCvarMPGameMode = FindConVar("mp_gamemode");
   	g_hCvarMPGameMode.AddChangeHook(ConVarGameMode);
@@ -148,7 +164,7 @@ public void OnPluginStart()
 	HookEvent("finale_start", 			  evtFinaleStart,        EventHookMode_PostNoCopy);
 	HookEvent("finale_radio_start", 	  evtFinaleStart,        EventHookMode_PostNoCopy);
     HookEvent("finale_vehicle_ready", 	  evtFinaleVehicle,      EventHookMode_PostNoCopy);
-    HookEntityOutput("trigger_finale",    "FinaleEscapeStarted", OnFinaleEscapeStarted); // -> same as evtFinaleVehicle()
+    HookEntityOutput("trigger_finale",    "FinaleEscapeStarted", OnFinaleEscapeStarted);    // -> same as evtFinaleVehicle()
     if (g_bL4D2)
     {
         HookEvent("gauntlet_finale_start", 	  evtGauntletStart,  EventHookMode_PostNoCopy);
@@ -160,6 +176,7 @@ public void OnPluginStart()
     g_cBackward =   RegClientCookie("l4d_ptg_backward",   "Backward (red) beams",     CookieAccess_Protected);
     g_cHint =       RegClientCookie("l4d_ptg_hint",       "Hints",                    CookieAccess_Protected);
     g_cChat =       RegClientCookie("l4d_ptg_chat",       "Hints in chat or console", CookieAccess_Protected);
+    g_cStyle =      RegClientCookie("l4d_ptg_style",      "Beam style index",         CookieAccess_Protected);
     
     AutoExecConfig(true, CONFIG_FILENAME); // this is queued, will run later
 
@@ -185,6 +202,117 @@ public void OnPluginStart()
     HookEvent("player_connect", Event_Connect, EventHookMode_Post);
 }
 
+// Read sourcemod/data/l4d_path_to_goal.cfg
+bool ReadData()
+{
+    char path[PLATFORM_MAX_PATH];
+    BuildPath(Path_SM, path, sizeof(path), "data/%s.cfg", PLUGIN_NAME);
+    KeyValues kv = new KeyValues("ptg");
+    if (!kv.ImportFromFile(path))
+    {
+        LogError("Failed to load %s", path);
+        delete kv;
+        return false;
+    }
+    ReadStyles(kv, "Styles");
+    delete kv;
+    return true;
+}
+
+void ReadStyles(KeyValues kv, const char[] section)
+{
+    kv.Rewind();
+    if (!kv.JumpToKey(section) || !kv.GotoFirstSubKey(false)) return;
+    char pathVmt[PLATFORM_MAX_PATH];
+    CustomBeamStyle data;
+    do
+    {
+        kv.GetSectionName(data.name, sizeof(data.name));
+        kv.GetString(NULL_STRING, data.path, sizeof(data.path));
+        TrimString(data.name);
+        TrimString(data.path);
+        if (!data.name[0] || !data.path[0])
+        {
+            LogError("Missing style name or file path in %s", section);
+            continue;
+        }
+        FormatEx(pathVmt,PLATFORM_MAX_PATH,"materials/%s.vmt", data.path);
+        if (!FileExists(pathVmt,true)) continue;
+        if (g_iNumCustomStyles>=MAX_CUSTOMSTYLES)
+        {
+            LogError("Style %s skipped: maximum of %d styles reached.", data.name, MAX_CUSTOMSTYLES);
+            break;
+        }
+        StringToLower(data.name);
+        CustomStyleMap.SetValue(data.name,g_iNumCustomStyles+3);
+        g_CustomStyles[g_iNumCustomStyles++] = data;
+    }
+    while (kv.GotoNextKey(false));
+}
+
+// OnMapStart() and OnMapEnd()
+void UpdateStyles()
+{
+    if (g_iNumCustomStyles<=0) return;
+    char pathVmt[PLATFORM_MAX_PATH], pathRel[PLATFORM_MAX_PATH], pathVtf[PLATFORM_MAX_PATH];
+    bool fastdl = FastDL();
+    for (int i = 0; i < g_iNumCustomStyles; i++)
+    {
+        g_CustomStyles[i].modelIndex = 0;
+        if (!map_started) continue;
+        
+        FormatEx(pathVmt,PLATFORM_MAX_PATH,"materials/%s.vmt", g_CustomStyles[i].path);
+        g_CustomStyles[i].modelIndex = GetModelIndex(pathVmt);
+        if (g_CustomStyles[i].modelIndex>0) continue;
+
+        FormatEx(pathRel,PLATFORM_MAX_PATH,"%s.vmt", g_CustomStyles[i].path);
+        g_CustomStyles[i].modelIndex = GetModelIndex(pathRel);
+        if (g_CustomStyles[i].modelIndex>0) continue;
+        
+        g_CustomStyles[i].modelIndex = PrecacheModel(pathRel); // not precached, we have to add to download table ourselves
+        if (g_CustomStyles[i].modelIndex>0 && fastdl)
+        {
+            AddFileToDownloadsTable(pathVmt);
+            FormatEx(pathVtf,PLATFORM_MAX_PATH,"materials/%s.vtf", g_CustomStyles[i].path);
+            if (FileExists(pathVtf,true)) AddFileToDownloadsTable(pathVtf);
+        }
+    }
+}
+
+public void OnMapStart()
+{
+	g_bMapFail = false;
+    map_started = true;
+    
+    Guide_Cleanup();
+
+    // Randomize colors
+    color_forward = {0,231,0,249};
+    color_forward[0] = GetRandomInt(0,20);
+    color_forward[1] += GetRandomInt(-10,10);
+    color_forward[2] = GetRandomInt(0,20);
+
+    color_backward = {128,0,0,128};
+    color_backward[0] += GetRandomInt(-5,5);
+    color_backward[1] = GetRandomInt(0,10);
+    color_backward[2] = GetRandomInt(0,10);
+    
+    g_iLaser = PrecacheModel(VMT_LASERBEAM, true);
+    g_iLaserWhite = PrecacheModel(VMT_LASERBEAM_WHITE, true);
+    CustomChanged();
+    UpdateStyles();
+    
+    g_bSound = PrecacheSound(SOUND_BEAM_ON) && PrecacheSound(SOUND_BEAM_OFF);
+    PrecacheSound(SOUND_DENY);
+    
+    t_nav = -1.0;
+}
+
+public void OnEntityCreated(int entity, const char[] classname)
+{
+    if (!g_bDynamicWater && strncmp(classname,"func_water",10,false)==0) g_bDynamicWater = true;
+}
+
 // Called by every plugin after they have all started.
 public void OnAllPluginsLoaded()
 {
@@ -204,9 +332,11 @@ public void OnAllPluginsLoaded()
     int entity = FindEntityByClassname(-1, "trigger_finale");
     finale = entity>0 && IsValidEntity(entity);
     if (!finale) return;
+    int stage;
     if (g_bL4D2)
     {
-        switch (L4D2_GetCurrentFinaleStage())
+        stage = L4D2_GetCurrentFinaleStage();
+        switch (stage)
         {
             case FINALE_GAUNTLET_1,FINALE_GAUNTLET_2,FINALE_GAUNTLET_BOSS,FINALE_GAUNTLET_BOSS_INCOMING,
                  FINALE_GAUNTLET_HORDE, FINALE_GAUNTLET_HORDE_BONUSTIME, FINALE_GAUNTLET_START:
@@ -229,40 +359,8 @@ public void OnAllPluginsLoaded()
         finale_rescue = true; // too much work to check for hammerids, assume the vehicle is ready
     }
     #if DEBUG
-        LogMessage("Late start %d %d %d", finale, finale_gauntlet, finale_rescue);
+        LogMessage("Late start finale %d %d, finale stage %d", finale_gauntlet, finale_rescue, stage);
     #endif
-}
-
-public void OnMapStart()
-{
-	Guide_Cleanup();
-    g_bMapFail = false;
-
-    // Randomize colors
-    color_forward = {0,231,0,249};
-    color_forward[0] = GetRandomInt(0,20);
-    color_forward[1] += GetRandomInt(-10,10);
-    color_forward[2] = GetRandomInt(0,20);
-
-    color_backward = {128,0,0,128};
-    color_backward[0] += GetRandomInt(-5,5);
-    color_backward[1] = GetRandomInt(0,10);
-    color_backward[2] = GetRandomInt(0,10);
-    
-    g_iLaser = PrecacheModel(VMT_LASERBEAM, true);
-    g_iLaserWhite = PrecacheModel(VMT_LASERBEAM_WHITE, true);
-    g_iLaserCustom = PrecacheModel(VMT_LASERBEAM_CUSTOM, true);
-    g_bSound = PrecacheSound(SOUND_BEAM_ON) && PrecacheSound(SOUND_BEAM_OFF);
-    PrecacheSound(SOUND_DENY);
-    
-    t_nav = -1.0;
-    timer_nav = null;
-    RequestFrame(MapStartedPost);
-}
-
-void MapStartedPost()
-{
-    map_started = true;
 }
 
 public void OnMapEnd()
@@ -271,13 +369,13 @@ public void OnMapEnd()
     g_bMapFail = false;
     map_started = false;
     nav_started = false;
+    RoundChanged();
     t_nav = -1.0;
-    timer_nav = null;
     g_iLaser = 0;
     g_iLaserWhite = 0;
-    g_iLaserCustom = 0;
+    CustomChanged();
+    UpdateStyles();
     g_bSound = false;
-    RoundEnded();
 }
 
 public void OnPluginEnd()
@@ -285,11 +383,81 @@ public void OnPluginEnd()
     Guide_Cleanup();
 }
 
+void ConVarChanged_Cvars(ConVar convar, const char[] oldValue, const char[] newValue)
+{
+    GetCvars();
+}
+
+void ConVarChangedCustom(ConVar convar, const char[] oldValue, const char[] newValue)
+{
+    if (strcmp(oldValue,newValue)==0) return;
+    CustomChanged();
+}
+
 // Called when the map has loaded, servercfgfile (server.cfg) has been executed, and all plugin configs are done executing.
 public void OnConfigsExecuted()
 {
     GetCvars();
     Check_Guidable();
+}
+
+stock void CustomChanged()
+{
+    g_iLaserCustom = 0;
+    if (!map_started) return;
+    char base[PLATFORM_MAX_PATH];
+    g_hCvarCustom.GetString(base,PLATFORM_MAX_PATH);
+    TrimString(base);
+    if (!base[0]) strcopy(base,PLATFORM_MAX_PATH,CUSTOM_MATERIAL_DEFAULT);
+
+    char pathVmt[PLATFORM_MAX_PATH];
+    FormatEx(pathVmt,PLATFORM_MAX_PATH,"materials/%s.vmt", base);
+    if (!FileExists(pathVmt,true))
+    {
+        strcopy(base,PLATFORM_MAX_PATH,CUSTOM_MATERIAL_DEFAULT);
+        FormatEx(pathVmt,PLATFORM_MAX_PATH,"materials/%s.vmt", base);
+    }
+    g_iLaserCustom = GetModelIndex(pathVmt);
+    if (g_iLaserCustom>0) return;
+
+    char pathRel[PLATFORM_MAX_PATH];
+    FormatEx(pathRel,PLATFORM_MAX_PATH,"%s.vmt", base);
+    g_iLaserCustom = GetModelIndex(pathRel);
+    if (g_iLaserCustom>0) return;
+    
+    g_iLaserCustom = PrecacheModel(pathRel); // not precached, we have to add to download table ourselves
+    if (g_iLaserCustom>0 && FastDL())
+    {
+        AddFileToDownloadsTable(pathVmt);
+        char pathVtf[PLATFORM_MAX_PATH];
+        FormatEx(pathVtf,PLATFORM_MAX_PATH,"materials/%s.vtf", base);
+        if (FileExists(pathVtf,true)) AddFileToDownloadsTable(pathVtf);
+    }
+}
+
+stock int GetModelIndex(const char[] model)
+{
+    int table = FindStringTable("modelprecache");
+    if (table == INVALID_STRING_TABLE) return -1;
+    return FindStringIndex(table, model);
+}
+
+// Check if fastDL is configured before adding files to download table
+stock bool FastDL()
+{
+    ConVar allowdownload = FindConVar("sv_allowdownload");
+    if (allowdownload && allowdownload.BoolValue)
+    {
+        ConVar g_hDownloadUrl = FindConVar("sv_downloadurl");
+        if (g_hDownloadUrl)
+        {
+            char currentUrl[4];
+            g_hDownloadUrl.GetString(currentUrl,sizeof(currentUrl));
+            TrimString(currentUrl);
+            if (currentUrl[0]) return true;
+        }
+    }
+    return false;
 }
 
 void OnFinaleEscapeStarted(const char[] output, int activator, int caller, float delay)
@@ -311,8 +479,8 @@ stock void FinaleVehicleReady()
     finale_rescue = true;
     if (!PTG_Allowed()) return;
     if (g_hCvarFinale.IntValue==FINALE_NEVER) return;
-    if (guide_ready && !finale_stitched && should_stitch_finale()) stitch_finale();
-    if (finale_stitched && g_hCvarFinaleAuto.BoolValue) CreateTimer(2.0,Timer_Guide_All_Clients,5.0,TIMER_FLAG_NO_MAPCHANGE);
+    if (guide_ready && !finale_stitched && should_stitch_finale()) Guide_Cleanup();
+    if ((!guide_ready || should_stitch_finale()) && g_hCvarFinaleAuto.BoolValue) CreateTimer(2.0,Timer_Guide_All_Clients,5.0,TIMER_FLAG_NO_MAPCHANGE);
 }
 
 void evtFinaleStart(Event event, const char[] name, bool dontBroadcast)
@@ -340,13 +508,8 @@ void evtGauntletStart(Event event, const char[] name, bool dontBroadcast)
 Action FinalePost(Handle timer)
 {
     if (!PTG_Allowed()) return Plugin_Stop;
-    if (guide_ready && !finale_stitched && should_stitch_finale()) stitch_finale();
+    if (guide_ready && !finale_stitched && should_stitch_finale()) Guide_Cleanup();
     return Plugin_Stop;
-}
-
-void ConVarChanged_Cvars(ConVar convar, const char[] oldValue, const char[] newValue)
-{
-    GetCvars();
 }
 
 void evtPostNav(Event event, const char[] name, bool dontBroadcast)
@@ -369,58 +532,53 @@ stock void RoundStarted()
     #if DEBUG>1
         LogMessage("RoundStarted");
     #endif
-    finale = false;
-    finale_rescue = false;
-    finale_gauntlet = false;
-    if (enable && gamemode_guidable && !PTG_Allowed())
-    {
-        round_started = true;
-        beams_cooldown_reset(_,true); // reset cooldowns and requests
-    }
+    RoundChanged();
     round_started = true;
 }
 
 public void L4D1_OnSavingEntities_Post(int info_changelevel, Address Kv)
 {
-    RoundEnded();
+    RoundChanged();
 }
 
 public void L4D2_OnSavingEntities_Post(int info_changelevel)
 {
-    RoundEnded();
+    RoundChanged();
 }
 
 void evtRoundEnd(Event event, const char[] name, bool dontBroadcast)
 {
-    RoundEnded();
+    RoundChanged();
 }
 
-stock void RoundEnded()
+stock void RoundChanged()
 {
     #if DEBUG>1
-        LogMessage("RoundEnded");
+        LogMessage("RoundChanged");
     #endif
+    t_finale_auto = -1.0;
     finale = false;
     finale_rescue = false;
     finale_gauntlet = false;
-    if (PTG_Allowed())
-    {
-        Guide_Cleanup();
-        beams_cooldown_reset(_,true); // reset cooldowns and requests
-    }
+    Guide_Cleanup();
+    beams_cooldown_reset(_,true); // reset cooldowns and requests
     round_started = false;
 }
 
 void evtNavBlocked(Event event, const char[] name, bool dontBroadcast)
 {
-    if (!PTG_Allowed()) return;
-    Address navArea = L4D_GetNavAreaByID(event.GetInt("area"));
+    if (!map_started || !gamemode_guidable || !nav_started) return;
+    if (g_bFlowRecomputeHooked && !finale) return;
+    if ( !guide_ready && !PrepBusy() && t_nav>=(GetGameTime()+NAV_COOLDOWN) ) return; // already handled this tick
+    int area = event.GetInt("area");
+    if (area<=0) return;
+    Address navArea = L4D_GetNavAreaByID(area);
     if (!navArea_escape(navArea)) return;
+    NavChanged();
     #if DEBUG>1
     bool blocked = event.GetBool("blocked");
-    LogMessage("nav_blocked escape %d blocked %d area %d", navArea_escape(navArea), blocked, navArea);
+    LogMessage("nav_blocked %d id %d address %d", blocked, area, navArea);
     #endif
-    if (!g_bFlowRecomputeHooked || finale) NavChanged();
 }
 
 void evtNavGenerate(Event event, const char[] name, bool dontBroadcast)
@@ -434,14 +592,22 @@ void evtNavGenerate(Event event, const char[] name, bool dontBroadcast)
 
 void ConVarGameMode(ConVar convar, const char[] oldValue, const char[] newValue)
 {
-	RequestFrame(Check_Guidable);
+	if (strcmp(oldValue,newValue)==0) return;
+    RequestFrame(Check_Guidable);
 }
 
 // Finale cvar changed, may need to redraw.
 void ConVarFinaleSetting(ConVar convar, const char[] oldValue, const char[] newValue)
 {
-	if (!g_bFoundRescueVehicle || !guide_ready) return;
-    Guide_Prep();
+	if (strcmp(oldValue,newValue)==0) return;
+    if (!g_bFoundRescueVehicle || (!guide_ready && !PrepBusy())) return;
+    Guide_Cleanup();
+}
+
+void ConVarPrepSetting(ConVar convar, const char[] oldValue, const char[] newValue)
+{
+	if (strcmp(oldValue,newValue)==0) return;
+    if (guide_ready || PrepBusy()) Guide_Cleanup();
 }
 
 Action CmdRecalculate(int client, int args)
@@ -453,7 +619,7 @@ Action CmdRecalculate(int client, int args)
         if (IsValidClient(client)) EmitSoundToClient(client,SOUND_DENY);
         return Plugin_Handled;
     }
-    if (!PrepBusy()) Guide_Prep();
+    if (!PrepBusy() && !is_prep_cooldown()) Guide_Prep();
     else
     {
         if (IsValidClient(client)) EmitSoundToClient(client,SOUND_DENY);
@@ -465,12 +631,12 @@ Action CmdRecalculate(int client, int args)
 Action CmdPrint(int client, int args)
 {
     if (!guide_ready || g_GuideCells==null || g_GuideCells.Length<=0) return Plugin_Handled;
-    static Cell cell;
-    ReplyToCommand(client, "index navArea flow pos");
+    Cell cell;
+    ReplyToCommand(client, "index navID flow (pos) fixed");
     for (int i = 0; i < g_GuideCells.Length; i++)
     {
         g_GuideCells.GetArray(i,cell,sizeof(Cell));
-        ReplyToCommand(client, "%d %d %.1f (%.1f %.1f %.1f)", i, cell.navArea, cell.flow, cell.center[0], cell.center[1], cell.center[2]);
+        ReplyToCommand(client, "%d %d %.1f (%.1f %.1f %.1f) %d", i, cell.navArea!=Address_Null ? L4D_GetNavAreaID(cell.navArea) : -1, cell.flow, cell.center[0], cell.center[1], cell.center[2], cell.fixed);
     }
     return Plugin_Handled;
 }
@@ -488,8 +654,8 @@ Action CmdValidate(int client, int args)
     }
     else if (IsValidClient(client))
     {
-        static float origin[3];
-        static Cell c;
+        float origin[3];
+        Cell c;
         float best = -1.0;
         GetClientAbsOrigin(client,origin);
         for (int k = 0; k < g_GuideCells.Length; k++)
@@ -500,14 +666,14 @@ Action CmdValidate(int client, int args)
         }
     }
 
-    static Cell cell, cell_before, cell_after;
+    Cell cell, cell_before, cell_after;
     
     g_GuideCells.GetArray(i,cell,sizeof(Cell));
     ReplyToCommand(client, "%d %d %.1f (%.1f %.1f %.1f)", i, cell.navArea, cell.flow, cell.center[0], cell.center[1], cell.center[2]);
     ReplyToCommand(client, "valid ground %d", valid_ground(cell.center));
     if (IsValidClient(client))
     {
-        static float pos_down[3], pos_up[3];
+        float pos_down[3], pos_up[3];
         pos_down = cell.center; pos_down[2] -= 1000.0;
         pos_up = cell.center; pos_up[2] += 1000.0;
         DrawBeam(client,pos_down,pos_up);
@@ -545,7 +711,7 @@ Action CmdRescue(int client, int args)
 Action CmdGround(int client, int args)
 {
     if (!IsValidClient(client) || IsFakeClient(client)) return Plugin_Stop;
-    static float pos[3];
+    float pos[3];
     GetEntPropVector(client, Prop_Send, "m_vecOrigin", pos);
     ReplyToCommand(client,"Ground %d",valid_ground(pos));
     return Plugin_Handled;
@@ -564,13 +730,18 @@ public void OnClientPutInServer(int client)
 {
     if (!IsValidClient(client) || IsFakeClient(client)) return;
     beams_cooldown_reset(client,true); // reset cooldown and last request for this client
+    ClearRequest(client);
     g_iMenuPage[client] = 0;
+    tClientRequest[client] = 0.0;
 }
 
 public void OnClientDisconnect(int client)
 {
+    beams_cooldown_reset(client,true); // reset cooldown and last request for this client
     ClearRequest(client);
+    if (client<=0 || client>MaxClients) return;
     g_iMenuPage[client] = 0;
+    tClientRequest[client] = 0.0;
 }
 
 // This fires only on first connect to server, and does not fire between map changes
@@ -580,8 +751,10 @@ void Event_Connect(Event event, const char[] name, bool dontBroadcast)
     int client = event.GetInt("index")+1;
     if (client<=0 || client>MaxClients) return;
     ResetTempPrefs(client,_,true);
+    beams_cooldown_reset(client,true); // reset cooldown and last request for this client
     ClearRequest(client);
     g_iMenuPage[client] = 0;
+    tClientRequest[client] = 0.0;
 }
 
 public void OnClientCookiesCached(int client)
@@ -600,6 +773,7 @@ stock void ResetTempPrefs(int client, bool empty = false, bool first_join = fals
     g_TempPrefs[client].Duration = DURATION_DEFAULT;
     g_TempPrefs[client].Hint =     HINT_DEFAULT>0;
     g_TempPrefs[client].Chat =     CHAT_DEFAULT>0;
+    g_TempPrefs[client].Style =    0;
     g_TempPrefs[client].updated =  !first_join;
     g_TempPrefs[client].synced =   false;
 }
@@ -615,6 +789,7 @@ stock void SyncPrefs(int client, bool force = false)
         g_cDuration.SetFloat(client,g_TempPrefs[client].Duration);
         g_cHint.SetInt(client,g_TempPrefs[client].Hint);
         g_cChat.SetInt(client,g_TempPrefs[client].Chat);
+        g_cStyle.SetInt(client,g_TempPrefs[client].Style);
         g_cCustomKeys.Set(client,g_TempPrefs[client].CustomKeys);
     }
     else
@@ -624,17 +799,20 @@ stock void SyncPrefs(int client, bool force = false)
         g_TempPrefs[client].Duration = g_cDuration.GetFloat(client,DURATION_DEFAULT);
         g_TempPrefs[client].Hint =     g_cHint.GetInt(client,HINT_DEFAULT)>0;
         g_TempPrefs[client].Chat =     g_cChat.GetInt(client,CHAT_DEFAULT)>0;
+        g_TempPrefs[client].Style =    g_cStyle.GetInt(client,0);
         g_cCustomKeys.Get(client,g_TempPrefs[client].CustomKeys,MAXCUSTOMKEYS); // Empty cookies initialize to '\0' which might make strcopy do nothing.
         if (!g_TempPrefs[client].CustomKeys[0]) strcopy(g_TempPrefs[client].CustomKeys, MAXCUSTOMKEYS, TempKeysDefault);
     }
     g_TempPrefs[client].synced = true;
 }
 
-float tClientRequest[MAXPLAYERS+1];
-
 Action CmdRequestGuide(int client, int args)
 {
-    if (!IsValidClient(client) || IsFakeClient(client)) return Plugin_Handled;
+    if (!IsValidClient(client) || IsFakeClient(client))
+    {
+        ClearRequest(client);
+        return Plugin_Handled;
+    }
     float t_now = GetGameTime();
     if (FloatAbs(tClientRequest[client]-t_now)<0.1) return Plugin_Handled; // anti-spam
     tClientRequest[client] = t_now;
@@ -649,13 +827,17 @@ Action CmdRequestGuide(int client, int args)
     {
         ResetTempPrefs(client,true); // empty
         UpdateClientPreferredChannel(client,GetCmdReplySource());
-        char arg[16];
+        char arg[64];
         int i = 1;
         while (i<=args)
         {
             GetCmdArg(i,arg,sizeof(arg));
             TrimString(arg);
-            ProcessArgPref(client,arg);
+            if (arg[0])
+            {
+                StringToLower(arg);
+                ProcessArgPref(client,arg);
+            }
             i += 1;
         }
         SyncPrefs(client,true);
@@ -671,9 +853,15 @@ Action CmdRequestGuide(int client, int args)
 }
 
 // Read client intent from command arguments.
-stock void ProcessArgPref(int client, char arg[16])
+stock void ProcessArgPref(int client, char arg[64])
 {
-    switch (CharToLower(arg[0]))
+    int styleIndex;
+    if (CustomStyleMap.GetValue(arg,styleIndex))
+    {
+        g_TempPrefs[client].Style = styleIndex;
+        return;
+    }
+    switch (arg[0])
     {
         case 'a':
         {
@@ -689,7 +877,7 @@ stock void ProcessArgPref(int client, char arg[16])
         {
             if (strncmp(arg,"ch",2,false)==0) UpdateClientPreferredChannel(client,SM_REPLY_TO_CHAT); // chat
             else if (strncmp(arg,"co",2,false)==0) UpdateClientPreferredChannel(client,SM_REPLY_TO_CONSOLE); // console
-            else if (g_iLaserCustom>0) g_TempPrefs[client].CustomKeys[0] = 'c'; // custom
+            else if (g_iLaserCustom>0) g_TempPrefs[client].Style = 2; // custom
             return;
         }
         case 'd':
@@ -711,7 +899,7 @@ stock void ProcessArgPref(int client, char arg[16])
         }
         case 'w':
         {
-            if (g_iLaserWhite>0) g_TempPrefs[client].CustomKeys[0] = 'w'; // wallhack
+            if (g_iLaserWhite>0) g_TempPrefs[client].Style = 1; // wallhack
             return;
         }
         case 'n':
@@ -725,7 +913,7 @@ stock void ProcessArgPref(int client, char arg[16])
             else if (strncmp(arg,"normal",6,false)==0)                                                            // normal
             {
                 g_TempPrefs[client].CustomKeys[2] = ' ';                                                          // normal size
-                g_TempPrefs[client].CustomKeys[0] = ' ';                                                          // normal beam effect
+                g_TempPrefs[client].Style = 0;                                                                    // normal beam effect
             }
             return;
         }
@@ -739,8 +927,6 @@ stock void ProcessArgPref(int client, char arg[16])
     if (StringToFloatEx(arg,duration_new) != strlen(arg)) return;
     if (duration_new>=0.1 && duration_new<=25.0) g_TempPrefs[client].Duration = duration_new;
 }
-
-Menu menu_ptg;
 
 Action CmdMenu(int client, int args)
 {
@@ -778,7 +964,7 @@ void create_menu()
 // Open menu regardless
 void ShowMenu(int client, bool start = false)
 {
-    if (client<=0 || client>MaxClients) return;
+    if (!IsValidClient(client) || IsFakeClient(client)) return;
     if (!menu_ptg) create_menu();
     if (start)
     {
@@ -825,12 +1011,8 @@ int main_menu_Handler(Menu menu, MenuAction action, int param1, int param2)
                 }
                 case 3: // Style
                 {
-                    switch (g_TempPrefs[param1].CustomKeys[0])
-                    {
-                        case 'c': FormatEx(display, sizeof(display), "Style: Custom");
-                        case 'w': FormatEx(display, sizeof(display), "Style: Wallhack");
-                        default:  FormatEx(display, sizeof(display), "Style: Normal");
-                    }
+                    GetStyleName(g_TempPrefs[param1].Style,display);
+                    Format(display, sizeof(display), "Style: %s", display);
                     return RedrawMenuItem(display);
                 }
                 case 4: // Delay
@@ -902,7 +1084,10 @@ int main_menu_Handler(Menu menu, MenuAction action, int param1, int param2)
                 }
                 case 3: // Style
                 {
-                    SwitchTripleKey(param1,0,'c',' ','w');
+                    g_TempPrefs[param1].Style += 1;
+                    if (g_TempPrefs[param1].Style<0 || g_TempPrefs[param1].Style>=(g_iNumCustomStyles+3))
+                        g_TempPrefs[param1].Style = 0;
+                    if (AreClientCookiesCached(param1)) g_cStyle.SetInt(param1,g_TempPrefs[param1].Style);
                 }   
                 case 4: // Delay
                 {
@@ -989,5 +1174,5 @@ void Native_RequestGuide(Handle plugin, int numParams)
     bool backward = (numParams>2) ? view_as<bool>(GetNativeCell(3)) : false;
     bool join_client = (numParams>3) ? view_as<bool>(GetNativeCell(4)) : true;
     bool hint = (numParams>4) ? view_as<bool>(GetNativeCell(5)) : true;
-    RequestGuide(client,duration,backward,join_client,hint);
+    RequestGuide(client,duration,backward,join_client,hint,hint);
 }

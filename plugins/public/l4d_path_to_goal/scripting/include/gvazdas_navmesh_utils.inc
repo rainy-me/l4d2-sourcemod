@@ -13,6 +13,8 @@
 // v1.02 -- added navmesh_clip
 // v1.03 -- added mechanism for clearing L4D_FindRandomSpot_Constrained cache
 // v1.04 -- added change_z flag to navmesh_clip
+// v1.05 -- added nav_portal and nav_edge_points for connecting two navmeshes together.
+// v1.06 -- added TryNavGateway
 
 #if defined _gvazdas_navmesh_utils_inc_included
  #endinput
@@ -85,6 +87,75 @@ stock void navmesh_clip(const Address navArea, float pos[3], bool GetZ = true)
     static float mins[3], maxs[3]; get_center_size_mins_maxs(center,size,mins,maxs);
     clip_xy(pos,mins,maxs);
     if (GetZ) pos[2] = L4D_NavArea_GetZ(navArea,pos);
+}
+
+// Where navmesh from meets navmesh to, as seen from pos: pos_from on from's edge, pos_to on to at the same spot, both lifted.
+// Same double clip as nav_too_steep. Returns false if the natives are missing.
+stock bool nav_edge_points(Address from, Address to, float pos[3], float pos_from[3], float pos_to[3])
+{
+    if (from==Address_Null || to==Address_Null || from==to) return false;
+    pos_from = pos;
+    navmesh_clip(to,pos_from,false); // toward to, no GetZ
+    navmesh_clip(from,pos_from);     // back onto the edge of from facing to
+    pos_to = pos_from;
+    navmesh_clip(to,pos_to);         // onto to at the same spot
+    return true;
+}
+
+// Portal between from -> to. returns true on success and outputs center
+stock bool nav_portal(Address from, Address to, float center[3])
+{
+    if (from==Address_Null || to==Address_Null || from==to) return false;
+    static float c[3], size[3], from_mins[3], from_maxs[3], to_mins[3], to_maxs[3];
+    L4D_GetNavAreaCenter(from,c); L4D_GetNavAreaSize(from,size); AbsoluteVector(size);
+    get_center_size_mins_maxs(c,size,from_mins,from_maxs);
+    L4D_GetNavAreaCenter(to,c); L4D_GetNavAreaSize(to,size); AbsoluteVector(size);
+    get_center_size_mins_maxs(c,size,to_mins,to_maxs);
+    for (int k = 0; k < 2; k++) // overlap of the two rectangles in x and y
+    {
+        float lo = from_mins[k]>to_mins[k] ? from_mins[k] : to_mins[k];
+        float hi = from_maxs[k]<to_maxs[k] ? from_maxs[k] : to_maxs[k];
+        center[k] = (lo+hi)/2.0;
+    }
+    // There might be a z-step. Take whichever vector position is higher.
+    float portal1[3],portal2[3];
+    portal1 = center;
+    portal2 = center;
+    clip_xy(portal1,to_mins,to_maxs);     clip_xy(portal1,from_mins,from_maxs); portal1[2] = L4D_NavArea_GetZ(from,portal1);
+    clip_xy(portal2,from_mins,from_maxs); clip_xy(portal2,to_mins,to_maxs);     portal2[2] = L4D_NavArea_GetZ(to,portal2);
+    center = portal1[2]>portal2[2] ? portal1 : portal2;
+    return true;
+}
+
+// Try to find gateway navmesh connecting two navmeshes
+stock Address TryNavGateway(Address from, Address to, float vFrom[3], float vTo[3], int team)
+{
+    if (from==Address_Null || to==Address_Null || from==to) return Address_Null;
+    float vMid[3];
+    AddVectors(vFrom,vTo,vMid); ScaleVector(vMid,0.5); vMid[2] += 32.0;
+    Address mid = L4D_GetNearestNavArea(vMid,500.0,true,false,false,team);
+    if (mid!=Address_Null && mid!=from && mid!=to) return mid;
+    // static ArrayList tempList;
+    // if (tempList==null) tempList = new ArrayList();
+    // bool try_to;
+    // while (true)
+    // {
+    //     for (int dir = 0; dir < 4; dir++)
+    //     {
+    //         tempList.Clear();
+    //         L4D_NavArea_GetAdjacentAreas(try_to ? to : from, dir, tempList);
+    //         for (i = 0; i < tempList.Length; i++)
+    //         {
+    //             adjArea = tempList.Get(i);
+    //             if (adjArea==Address_Null || adjArea==to || adjArea==from) continue;
+    //             L4D_GetNavAreaCenter(adjArea,vMid);
+    //             // check if vMid
+    //         }
+    //     }
+    //     if (!try_to) try_to = true;
+    //     else break;
+    // }
+    return Address_Null;
 }
 
 // get mins and maxs for given center and abs size
