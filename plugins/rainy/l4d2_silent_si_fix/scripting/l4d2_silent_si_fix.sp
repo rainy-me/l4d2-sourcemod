@@ -6,11 +6,11 @@
 #include <left4dhooks>
 
 #define SMOKER_IDLE_INTERVAL  2.45
-#define HUNTER_GROWL_INTERVAL 2.6       // 헌터는 idle 소리가 없고, 웅크리는 동안 growl을 낸다
+#define HUNTER_GROWL_INTERVAL 2.6
 #define JOCKEY_IDLE_INTERVAL  1.7
 #define CHARGER_IDLE_INTERVAL 1.7
-#define RECOVERY_INTERVAL     0.5       // 소리 타이머가 사라진 특수좀비를 찾는 간격
-#define JOCKEY_CUE_RANGE      500.0     // 자키가 이 거리 안에서 생존자를 보면 idle 소리를 즉시 낸다
+#define RECOVERY_INTERVAL     0.5
+#define JOCKEY_CUE_RANGE      500.0
 
 // 플러그인이 alert를 낸 뒤 이 시간 동안 엔진의 alert를 막는다 (가장 긴 alert가 약 3초)
 #define ALERT_BLOCK_TIME      3.0
@@ -18,7 +18,7 @@
 ConVar      g_hConVarAutoConvars;
 
 bool        g_bRoundEnded;
-bool        g_bEmitting[MAXPLAYERS + 1];    // 플러그인이 직접 소리를 내는 중인지
+bool        g_bEmitting[MAXPLAYERS + 1];
 bool        g_bIdleCue[MAXPLAYERS + 1];     // 지난 틱에 헌터가 웅크리고 있었는지, 자키가 생존자를 보고 있었는지
 float       g_fAlertTime[MAXPLAYERS + 1];
 float       g_fJockeyCueTime[MAXPLAYERS + 1];
@@ -156,7 +156,6 @@ public void OnMapStart()
 
 public void OnClientDisconnect(int client)
 {
-    // 같은 번호로 들어오는 다음 클라이언트에게 상태가 넘어가지 않게 한다
     delete g_hIdleTimer[client];
     g_bIdleCue[client]       = false;
     g_fAlertTime[client]     = -10.0;
@@ -168,7 +167,6 @@ public void OnPlayerRunCmdPost(int client, int buttons, int impulse, const float
     if (!IsInfected(client) || !IsPlayerAlive(client) || L4D_IsPlayerGhost(client))
         return;
 
-    // 헌터는 웅크릴 때 growl 소리를, 자키는 가까운 생존자가 보이기 시작할 때 idle 소리를 즉시 내고 타이머를 다시 시작한다
     L4D2ZombieClassType zombieClass = L4D2_GetPlayerZombieClass(client);
     bool                cue;
     if (zombieClass == L4D2ZombieClass_Hunter)
@@ -227,7 +225,6 @@ void Event_RoundEnd(Event event, const char[] name, bool dontBroadcast)
 
 Action SoundHook_Normal(int clients[64], int &numClients, char sample[PLATFORM_MAX_PATH], int &entity, int &channel, float &volume, int &level, int &pitch, int &flags, char soundEntry[PLATFORM_MAX_PATH], int &seed)
 {
-    // 플러그인이 낸 소리는 그대로 통과시킨다
     if (!IsInfected(entity) || g_bEmitting[entity])
         return Plugin_Continue;
 
@@ -239,6 +236,7 @@ Action SoundHook_Normal(int clients[64], int &numClients, char sample[PLATFORM_M
     if (StrContains(sample, "player/jockey/voice/attack/jockey_attackloop", false) != -1 && L4D_GetVictimJockey(entity) <= 0)
         return Plugin_Stop;
 
+    // 엔진의 idle·growl 소리는 플러그인이 대신 내므로 막는다
     switch (L4D2_GetPlayerZombieClass(entity))
     {
         case L4D2ZombieClass_Smoker:
@@ -246,34 +244,27 @@ Action SoundHook_Normal(int clients[64], int &numClients, char sample[PLATFORM_M
             // 스모커 타겟 포착 소리 막기 (타겟 포착 소리 재생 때문에 warn 소리가 차단되는 문제 해결)
             if (StrContains(sample, "player/smoker/voice/idle/smoker_spotprey", false) != -1)
                 return Plugin_Stop;
-            // 엔진이 내는 idle 소리 막기 (플러그인이 내는 소리와 중복 재생되는 문제 해결)
             if (StrContains(sample, "player/smoker/voice/idle/smoker_lurk", false) != -1)
                 return Plugin_Stop;
-            // warn 소리 재생하는 동안 idle 소리 중지
             if (StrContains(sample, "player/smoker/voice/warn/smoker_warn", false) != -1)
                 CreateIdleTimer(entity);
         }
         case L4D2ZombieClass_Hunter:
         {
-            // 엔진이 내는 growl 소리 막기 (플러그인이 내는 소리와 중복 재생되는 문제 해결)
             if (StrContains(sample, "player/hunter/voice/idle/hunter_stalk", false) != -1)
                 return Plugin_Stop;
-            // warn 소리 재생하는 동안 growl 소리 중지
             if (StrContains(sample, "player/hunter/voice/warn/hunter_warn", false) != -1)
                 CreateIdleTimer(entity);
         }
         case L4D2ZombieClass_Jockey:
         {
-            // 엔진이 내는 idle 소리 막기 (플러그인이 내는 소리와 중복 재생되는 문제 해결)
             if (StrContains(sample, "player/jockey/voice/idle/jockey_recognize", false) != -1)
                 return Plugin_Stop;
         }
         case L4D2ZombieClass_Charger:
         {
-            // 엔진이 내는 idle 소리 막기 (플러그인이 내는 소리와 중복 재생되는 문제 해결)
             if (StrContains(sample, "player/charger/voice/idle/charger_lurk", false) != -1)
                 return Plugin_Stop;
-            // 타겟 포착 소리 재생하는 동안 idle 소리 중지
             if (StrContains(sample, "player/charger/voice/idle/charger_spotprey", false) != -1)
                 CreateIdleTimer(entity);
         }
@@ -313,7 +304,6 @@ void HandleSpawned(int client)
 {
     L4D2ZombieClassType zombieClass = L4D2_GetPlayerZombieClass(client);
 
-    // 스모커·헌터·자키·차저만 다룬다 (부머·스피터·탱크는 엔진 소리 그대로)
     if (GetIdleInterval(zombieClass) == 0.0)
         return;
 
@@ -334,7 +324,7 @@ void HandleSpawned(int client)
         }
     }
 
-    // 헌터는 idle 소리가 없고, 웅크리는 동안에만 growl 소리를 낸다
+    // 헌터는 idle 소리가 없고 웅크릴 때만 growl을 낸다
     if (zombieClass != L4D2ZombieClass_Hunter)
         CreateIdleTimer(client);
 }
@@ -369,7 +359,7 @@ void Event_ChargerChargeEnd(Event event, const char[] name, bool dontBroadcast)
         CreateIdleTimer(client);
 }
 
-// 타이머를 새로 만들어 다음 idle 소리를 한 주기 뒤로 미룬다. idle 소리가 없는 클래스는 타이머를 만들지 않는다
+// 이미 타이머가 있으면 다시 시작해 다음 소리를 한 주기 뒤로 미룬다
 void CreateIdleTimer(int client)
 {
     delete g_hIdleTimer[client];
@@ -386,7 +376,6 @@ Action Timer_Idle(Handle timer, any client)
         g_hIdleTimer[client] = null;
         return Plugin_Stop;
     }
-    // 고스트이거나 생존자를 잡고 있는 동안은 소리만 건너뛰고 타이머는 유지한다
     if (L4D_IsPlayerGhost(client) || L4D2_GetSurvivorVictim(client) > 0)
         return Plugin_Continue;
 
@@ -403,7 +392,6 @@ Action Timer_Idle(Handle timer, any client)
             EmitRandom(client, g_sJockeyIdle, sizeof(g_sJockeyIdle), 105, 100, 100);
         case L4D2ZombieClass_Charger:
         {
-            // 돌진하는 동안에는 idle 소리를 내지 않는다
             if (!IsCharging(client))
                 EmitRandom(client, g_sChargerIdle, sizeof(g_sChargerIdle), 85, 95, 105);
         }
@@ -416,7 +404,6 @@ Action Timer_Idle(Handle timer, any client)
     return Plugin_Continue;
 }
 
-// 소리 타이머가 없는 스모커·헌터·자키·차저에게 타이머를 다시 만들어 준다
 Action Timer_RecoverIdle(Handle timer)
 {
     if (g_bRoundEnded)
@@ -446,7 +433,6 @@ void EmitRandom(int client, const char[][] sounds, int count, int level, int pit
     g_bEmitting[client] = false;
 }
 
-// 살아 있는 생존자 중 한 명이라도 JOCKEY_CUE_RANGE 안에 있고 눈과 눈 사이가 막혀 있지 않으면 true (바라보는 방향은 따지지 않는다)
 bool CanSeeSurvivor(int client)
 {
     float eye[3], target[3];
@@ -467,7 +453,6 @@ bool CanSeeSurvivor(int client)
     return false;
 }
 
-// 땅에서 웅크리고 있고 생존자를 덮치고 있지 않으면 true
 bool CanHunterGrowl(int client)
 {
     return (GetClientButtons(client) & IN_DUCK) != 0 && (GetEntityFlags(client) & FL_ONGROUND) != 0 && L4D_GetVictimHunter(client) <= 0;
