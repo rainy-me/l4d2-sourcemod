@@ -4,7 +4,6 @@ on:
   pull_request:
     paths-ignore:
       - "base/**"
-      - "plugins/archive/**"
       - "plugins_metamod/**"
       - "*.py"
       - "*.cmd"
@@ -18,7 +17,6 @@ on:
   push:
     paths-ignore:
       - "base/**"
-      - "plugins/archive/**"
       - "plugins_metamod/**"
       - "*.py"
       - "*.cmd"
@@ -55,7 +53,7 @@ jobs:
       - name: Copy include files
         run: |
           shopt -s nullglob
-          for inc in "$SRC_PLUGIN_DIR"/{libs,public,rainy}/*/scripting/include; do
+          for inc in "$SRC_PLUGIN_DIR"/{libs,public,rainy,archive}/*/scripting/include; do
             if [ -d "$inc" ]; then
               cp -rv "$inc"/. "$includePath"/
             fi
@@ -65,7 +63,7 @@ jobs:
         working-directory: ${{ env.SRC_PLUGIN_DIR }}
         run: |
           shopt -s nullglob
-          for dir in {libs,public,rainy}/*/; do
+          for dir in {libs,public,rainy,archive}/*/; do
             dir=${dir%/}
             for file in "$dir"/scripting/*.sp; do
               mkdir -p "$dir/plugins"
@@ -81,6 +79,7 @@ jobs:
           done
           echo "All plugins compiled successfully."
 
+      # archive는 컴파일만 하고 all-in-one에는 넣지 않는다
       - name: Build all-in-one folder
         working-directory: ${{ env.SRC_PLUGIN_DIR }}
         run: |
@@ -98,9 +97,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: rainy_plugins_sm1.12
-          path: |
-            plugins
-            !plugins/archive
+          path: plugins
 
   release:
     name: Release

@@ -4,7 +4,7 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
 
 ## 컴파일된 플러그인 모음
 
-아래 링크에서 **최신** 컴파일 결과물(.smx 포함 전체 `plugins` 폴더, archive 제외)을 zip으로 받을 수 있습니다.  
+아래 링크에서 **최신** 컴파일 결과물(.smx 포함 전체 `plugins` 폴더)을 zip으로 받을 수 있습니다.  
 코드가 수정되면 컴파일 결과물도 자동으로 업데이트됩니다.
 
 - 다운로드: [`rainy_plugins_sm1.12.zip`](https://github.com/rainy-me/l4d2-sourcemod/releases/download/latest/rainy_plugins_sm1.12.zip)
@@ -23,7 +23,7 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
   - `rainy`: 자작 플러그인
   - `public`: 공개 플러그인
   - `libs`: 라이브러리
-  - `archive`: 사용하지 않는 자작 플러그인 (설치·컴파일 제외)
+  - `archive`: 사용하지 않는 자작 플러그인 (설치·all-in-one 제외)
 - `plugins_metamod`: Metamod 플러그인
 
 ## 요구 사항
