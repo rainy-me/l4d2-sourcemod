@@ -3,14 +3,15 @@
 
 #include <sourcemod>
 #include <sdkhooks>
-#include <sdktools>
+
+#define TEAM_SURVIVOR 2
 
 public Plugin myinfo =
 {
     name        = "L4D2 No Melee FF",
     author      = "Rainy",
     description = "근접무기 팀킬을 차단합니다.",
-    version     = "1.0.0",
+    version     = "1.0.1",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_no_melee_ff"
 };
 
@@ -20,18 +21,13 @@ public void OnPluginStart()
     for (int i = 1; i <= MaxClients; i++)
     {
         if (IsClientInGame(i))
-            SDKHook(i, SDKHook_OnTakeDamage, Hook_OnTakeDamage);
+            OnClientPutInServer(i);
     }
 }
 
 public void OnClientPutInServer(int client)
 {
     SDKHook(client, SDKHook_OnTakeDamage, Hook_OnTakeDamage);
-}
-
-public void OnClientDisconnect(int client)
-{
-    SDKUnhook(client, SDKHook_OnTakeDamage, Hook_OnTakeDamage);
 }
 
 Action Hook_OnTakeDamage(int victim, int &attacker, int &inflictor, float &damage, int &damagetype)
@@ -54,5 +50,5 @@ Action Hook_OnTakeDamage(int victim, int &attacker, int &inflictor, float &damag
 
 bool IsValidSurvivor(int client)
 {
-    return (client > 0 && client <= MaxClients && IsClientInGame(client) && GetClientTeam(client) == 2);
+    return (client > 0 && client <= MaxClients && IsClientInGame(client) && GetClientTeam(client) == TEAM_SURVIVOR);
 }
