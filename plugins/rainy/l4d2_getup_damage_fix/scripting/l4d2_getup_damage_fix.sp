@@ -3,140 +3,68 @@
 
 #include <sourcemod>
 #include <sdkhooks>
-#include <sdktools>
-
-#define TEAM_SURVIVOR 2
-
-bool g_bDamageBlocked[MAXPLAYERS + 1] = { false, ... };
-bool g_bLateLoad;
+#include <left4dhooks>
 
 public Plugin myinfo =
 {
     name        = "L4D2 Get-Up Damage Fix",
     author      = "Rainy",
     description = "일어나는 애니메이션이 진행되는 동안의 무적 시간 불일치 문제를 고칩니다.",
-    version     = "1.0.1",
+    version     = "1.1.1",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_getup_damage_fix"
 };
 
-public APLRes AskPluginLoad2(Handle plugin, bool late, char[] error, int errMax)
-{
-    g_bLateLoad = late;
-    return APLRes_Success;
-}
-
 public void OnPluginStart()
-{
-    HookEvent("pounce_stopped", Event_AnimationsPlaying);
-    HookEvent("charger_pummel_end", Event_AnimationsPlaying);
-    HookEvent("charger_carry_end", Event_AnimationsPlaying);
-    HookEvent("round_end", Event_RoundEnd, EventHookMode_PostNoCopy);
-
-    if (g_bLateLoad)
-    {
-        for (int i = 1; i <= MaxClients; i++)
-        {
-            if (IsClientInGame(i))
-                OnClientPutInServer(i);
-        }
-    }
-}
-
-public void OnMapEnd()
 {
     for (int i = 1; i <= MaxClients; i++)
     {
-        g_bDamageBlocked[i] = false;
-        SDKUnhook(i, SDKHook_PostThink, Hook_PostThink);
+        if (IsClientInGame(i))
+            OnClientPutInServer(i);
     }
 }
 
 public void OnClientPutInServer(int client)
 {
-    SDKUnhook(client, SDKHook_OnTakeDamage, Hook_OnTakeDamage);
     SDKHook(client, SDKHook_OnTakeDamage, Hook_OnTakeDamage);
-    g_bDamageBlocked[client] = false;
-}
-
-public void OnClientDisconnect(int client)
-{
-    SDKUnhook(client, SDKHook_OnTakeDamage, Hook_OnTakeDamage);
-    SDKUnhook(client, SDKHook_PostThink, Hook_PostThink);
-    g_bDamageBlocked[client] = false;
 }
 
 Action Hook_OnTakeDamage(int victim, int &attacker, int &inflictor, float &damage, int &damagetype, int &weapon, float damageForce[3], float damagePosition[3])
 {
-    if (IsAliveSurvivor(victim) && g_bDamageBlocked[victim])
+    if (IsAliveSurvivor(victim) && IsPlayingGetUpAnim(victim))
         return Plugin_Handled;
 
     return Plugin_Continue;
 }
 
-void Event_RoundEnd(Event event, const char[] name, bool dontBroadcast)
-{
-    for (int i = 1; i <= MaxClients; i++)
-    {
-        g_bDamageBlocked[i] = false;
-        SDKUnhook(i, SDKHook_PostThink, Hook_PostThink);
-    }
-}
-
-void Event_AnimationsPlaying(Event event, const char[] name, bool dontBroadcast)
-{
-    int client = GetClientOfUserId(event.GetInt("victim"));
-    if (!IsAliveSurvivor(client))
-        return;
-
-    CreateTimer(0.2, Timer_BlockDamage, GetClientUserId(client));
-}
-
-void Timer_BlockDamage(Handle timer, int userid)
-{
-    int client = GetClientOfUserId(userid);
-    if (!IsAliveSurvivor(client))
-        return;
-
-    g_bDamageBlocked[client] = true;
-    SDKUnhook(client, SDKHook_PostThink, Hook_PostThink);
-    SDKHook(client, SDKHook_PostThink, Hook_PostThink);
-}
-
-void Hook_PostThink(int client)
-{
-    if (!IsPlayingGetUpAnim(client))
-    {
-        g_bDamageBlocked[client] = false;
-        SDKUnhook(client, SDKHook_PostThink, Hook_PostThink);
-    }
-}
-
 bool IsAliveSurvivor(int client)
 {
-    return (client > 0 && client <= MaxClients && IsClientInGame(client) && IsPlayerAlive(client) && GetClientTeam(client) == TEAM_SURVIVOR);
+    return (client > 0 && client <= MaxClients && IsClientInGame(client) && IsPlayerAlive(client) && GetClientTeam(client) == L4D_TEAM_SURVIVOR);
 }
 
 bool IsPlayingGetUpAnim(int client)
 {
-    int  sequence = GetEntProp(client, Prop_Send, "m_nSequence");
-    char model[PLATFORM_MAX_PATH];
-    GetClientModel(client, model, sizeof(model));
+    switch (PlayerAnimState.FromPlayer(client).GetMainActivity())
+    {
+        case L4D2_ACT_TERROR_POUNCED_TO_STAND,     // 헌터에게서 풀려나 일어남
+             L4D2_ACT_TERROR_CHARGERHIT_LAND_SLOW, // 차저에게서 풀려나거나 치여 날아간 뒤 일어남
+             L4D2_ACT_TERROR_TANKPUNCH_LAND,       // 탱크 펀치를 맞고 일어남
+             L4D2_ACT_TERROR_REVIVE_FROM_DEATH:    // 제세동기로 소생되어 일어남
+            return true;
 
-    if (StrEqual(model, "models/survivors/survivor_gambler.mdl", false))
-        return (sequence == 620 || sequence == 667 || sequence == 671 || sequence == 672 || sequence == 629);
-    else if (StrEqual(model, "models/survivors/survivor_producer.mdl", false))
-        return (sequence == 629 || sequence == 674 || sequence == 678 || sequence == 679 || sequence == 637);
-    else if (StrEqual(model, "models/survivors/survivor_coach.mdl", false))
-        return (sequence == 621 || sequence == 656 || sequence == 660 || sequence == 661 || sequence == 629);
-    else if (StrEqual(model, "models/survivors/survivor_mechanic.mdl", false))
-        return (sequence == 625 || sequence == 671 || sequence == 675 || sequence == 676 || sequence == 634);
-    else if (StrEqual(model, "models/survivors/survivor_namvet.mdl", false))
-        return (sequence == 528 || sequence == 759 || sequence == 763 || sequence == 764 || sequence == 537);
-    else if (StrEqual(model, "models/survivors/survivor_teenangst.mdl", false))
-        return (sequence == 537 || sequence == 819 || sequence == 823 || sequence == 824 || sequence == 546);
-    else if (StrEqual(model, "models/survivors/survivor_manager.mdl", false))
-        return (sequence == 528 || sequence == 759 || sequence == 763 || sequence == 764 || sequence == 537);
-    else if (StrEqual(model, "models/survivors/survivor_biker.mdl", false))
-        return (sequence == 531 || sequence == 762 || sequence == 766 || sequence == 767 || sequence == 540);
+        // 벽이나 바닥에 처박힌 뒤 차저가 죽으면 이 동작이 이어지며 그대로 일어난다
+        case L4D2_ACT_TERROR_SLAMMED_WALL, L4D2_ACT_TERROR_SLAMMED_GROUND:
+            return !IsHeldByCharger(client);
+    }
     return false;
+}
+
+bool IsHeldByCharger(int client)
+{
+    if (L4D_GetAttackerCarry(client) > 0 || L4D_GetAttackerCharger(client) > 0)
+        return true;
+
+    // 처박힌 뒤 내려찍기가 시작되기 전까지는 위의 두 값이 비어 있을 수 있다
+    int charger = L4D2_GetQueuedPummelAttacker(client);
+    return (charger > 0 && charger <= MaxClients && IsClientInGame(charger) && IsPlayerAlive(charger)
+            && L4D2_GetQueuedPummelVictim(charger) == client && L4D2_IsInQueuedPummel(charger));
 }
