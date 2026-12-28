@@ -10,7 +10,7 @@ public Plugin myinfo =
     name        = "L4D2 Get-Up Damage Fix",
     author      = "Rainy",
     description = "일어나는 애니메이션이 진행되는 동안의 무적 시간 불일치 문제를 고칩니다.",
-    version     = "1.1.1",
+    version     = "1.1.2",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_getup_damage_fix"
 };
 
@@ -47,9 +47,12 @@ bool IsPlayingGetUpAnim(int client)
     {
         case L4D2_ACT_TERROR_POUNCED_TO_STAND,     // 헌터에게서 풀려나 일어남
              L4D2_ACT_TERROR_CHARGERHIT_LAND_SLOW, // 차저에게서 풀려나거나 치여 날아간 뒤 일어남
-             L4D2_ACT_TERROR_TANKPUNCH_LAND,       // 탱크 펀치를 맞고 일어남
-             L4D2_ACT_TERROR_REVIVE_FROM_DEATH:    // 제세동기로 소생되어 일어남
+             L4D2_ACT_TERROR_TANKPUNCH_LAND:       // 탱크 펀치나 돌에 맞고 일어남
             return true;
+
+        // 제세동기로 소생되어 일어남. 무력화된 생존자를 팀원이 일으켜 줄 때도 같은 동작이 나온다
+        case L4D2_ACT_TERROR_INCAP_TO_STAND:
+            return L4D2_GetPlayerUseAction(client) == L4D2UseAction_GettingDefibed;
 
         // 벽이나 바닥에 처박힌 뒤 차저가 죽으면 이 동작이 이어지며 그대로 일어난다
         case L4D2_ACT_TERROR_SLAMMED_WALL, L4D2_ACT_TERROR_SLAMMED_GROUND:
