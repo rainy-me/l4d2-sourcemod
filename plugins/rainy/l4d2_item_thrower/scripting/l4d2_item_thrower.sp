@@ -15,7 +15,7 @@ static const char g_sCarryables[][] = {
     "weapon_oxygentank",
     "weapon_fireworkcrate",
     "weapon_gnome",
-    "weapon_cola"
+    "weapon_cola_bottles"
 };
 
 static const char g_sBombs[][] = {
@@ -38,7 +38,7 @@ public Plugin myinfo =
     name        = "L4D2 Item Thrower",
     author      = "Rainy",
     description = "들고 있는 무기/아이템을 앞으로 던집니다.",
-    version     = "1.0.0",
+    version     = "1.0.1",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_item_thrower"
 };
 
