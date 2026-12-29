@@ -18,7 +18,7 @@ public Plugin myinfo =
     name        = "L4D2 Tank Props Glow",
     author      = "Rainy",
     description = "탱크가 날릴 수 있는 물체에 글로우 효과를 줍니다.",
-    version     = "1.2.5",
+    version     = "1.2.6",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_tank_props_glow"
 };
 
@@ -52,9 +52,10 @@ public void OnPluginEnd()
     ToggleTankPropsGlow(false);
 }
 
-public void OnMapStart()
+// OnMapStart는 늦은 로드 때도 불려서 OnPluginStart에서 만든 타이머를 잃어버리므로 여기서 비운다
+public void OnMapEnd()
 {
-    // TIMER_FLAG_NO_MAPCHANGE로 이미 닫힌 핸들이라 delete하면 안 된다
+    // 타이머는 TIMER_FLAG_NO_MAPCHANGE로 닫힌다
     g_hCheckTimer = null;
 }
 
@@ -135,18 +136,23 @@ void GetColor(int color[3])
 
 bool IsTankProp(int entity)
 {
-    // 아틀라스 볼, 벽돌 팔레트, 쓰레기통, 지게차, 통나무, 나무
-    static const char keywords[][] = { "atlas_break_ball", "brickpallets.mdl", "dumpster", "forklift", "log", "tree" };
+    // 아틀라스 볼, 벽돌 팔레트, 쓰레기통, 지게차, 통나무, 택시, 나무
+    static const char keywords[][] = { "atlas_break_ball", "brickpallets.mdl", "dumpster", "forklift", "log", "taxi", "tree" };
 
     char              modelName[128];
     GetEntPropString(entity, Prop_Data, "m_ModelName", modelName, sizeof(modelName));
+
+    int fileStart = FindCharInString(modelName, '/', true) + 1;
+
+    // 머플러, 바퀴 같은 작은 자동차 부품 제외 (carparts_*, tire001c_car)
+    if (strncmp(modelName[fileStart], "carparts", 8, false) == 0 || strncmp(modelName[fileStart], "tire", 4, false) == 0)
+        return false;
 
     // 자동차류 (트럭·밴 제외)
     if (StrContains(modelName, "vehicle", false) != -1 && StrContains(modelName, "car", false) != -1)
         return true;
 
     // 폴더명(props_street 등) 오탐 방지: 파일명만 비교
-    int fileStart = FindCharInString(modelName, '/', true) + 1;
     for (int i = 0; i < sizeof(keywords); i++)
     {
         if (StrContains(modelName[fileStart], keywords[i], false) != -1)
