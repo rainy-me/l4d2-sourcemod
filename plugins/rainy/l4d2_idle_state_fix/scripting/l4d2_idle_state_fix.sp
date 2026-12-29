@@ -86,7 +86,6 @@ void Event_ResetState(Event event, const char[] name, bool dontBroadcast)
 
     g_fAdrenalineEndTime[client] = 0.0;
 
-    // 유휴 중에는 봇 기준으로 이벤트가 오므로 유휴 플레이어 기록도 지움
     int idlePlayer               = GetIdlePlayer(client);
     if (idlePlayer == 0)
         return;
@@ -161,7 +160,6 @@ void RedeployWeapon(int client, int currentSlot)
             otherSlot = i;
     }
 
-    // 봇이 다른 무기로 바꿔 들고 있었으면 원래 무기를 바로 꺼냄
     if (GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon") != weapon)
     {
         SwitchToSlot(client, currentSlot);
@@ -171,10 +169,8 @@ void RedeployWeapon(int client, int currentSlot)
     if (otherSlot == -1 || !IsMagnum(weapon))
         return;
 
-    // 매그넘을 그대로 들고 있으면 다른 슬롯으로 먼저 바꿈
     ClientCommand(client, "slot%d", otherSlot + 1);
 
-    // 무기가 실제로 바뀌면 원래 슬롯으로 되돌림
     DataPack pack = new DataPack();
     pack.WriteCell(GetClientUserId(client));
     pack.WriteCell(EntIndexToEntRef(weapon));
@@ -231,7 +227,6 @@ Action Timer_CheckSwitch(Handle timer, DataPack pack)
     int   oldWeapon = EntRefToEntIndex(pack.ReadCell());
     float expire    = pack.ReadFloat();
 
-    // 무력화 중에는 무기를 바꿀 수 없음
     if (!IsValidAliveSurvivor(client) || GetEntProp(client, Prop_Send, "m_isIncapacitated") != 0)
         return Plugin_Stop;
 
@@ -257,7 +252,6 @@ Action Timer_CheckSwitch(Handle timer, DataPack pack)
     return Plugin_Stop;
 }
 
-// 손에 든 무기가 주무기면 0, 보조무기면 1, 아니면 -1을 반환
 int GetHeldGunSlot(int client)
 {
     if (!IsValidAliveSurvivor(client))
