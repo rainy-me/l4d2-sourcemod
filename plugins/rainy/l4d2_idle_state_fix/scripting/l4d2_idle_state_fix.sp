@@ -7,7 +7,7 @@
 
 #define MAX_WEAPON_SLOTS      5
 #define SWITCH_WAIT_TICKS     50
-#define SWITCH_CHECK_INTERVAL 0.3
+#define SWITCH_CHECK_INTERVAL 0.2
 #define SWITCH_CHECK_TIMEOUT  1.5
 #define EF_DIMLIGHT           4
 
