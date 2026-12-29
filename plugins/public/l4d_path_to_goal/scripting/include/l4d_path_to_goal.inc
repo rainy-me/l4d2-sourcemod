@@ -390,9 +390,10 @@ void ClearRequest(int client)
 // Check how long to wait until cooldown wears off
 stock float beams_cooldown(int client)
 {
+    if (g_hCvarCooldown.FloatValue<=0.0) return -1.0; // 0 -> no cooldown
     if (g_PlayerTime[client].t_game<=0.0 || g_PlayerTime[client].t_cooldown<=0.0) return -1.0;
     float dt;
-    if (g_hCvarCooldown.FloatValue>0.0 && !g_Requests[client].whitelist)
+    if (!g_Requests[client].whitelist)
     {
         dt = g_PlayerTime[client].t_cooldown<g_hCvarCooldown.FloatValue ? g_hCvarCooldown.FloatValue : g_PlayerTime[client].t_cooldown;
     }

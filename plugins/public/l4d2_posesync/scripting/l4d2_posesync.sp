@@ -785,11 +785,7 @@ void HookExistingInfected()
 	for (int c = 1; c <= MaxClients; c++)
 	{
 		if (IsClientInGame(c))
-		{
-			SDKHook(c, SDKHook_TraceAttack, Hook_TraceAttack);
-			g_bHuman[c] = !IsFakeClient(c);
 			RequestFrame(Frame_PrimeModel, EntIndexToEntRef(c));
-		}
 	}
 	char cls[16];
 	for (int e = MaxClients + 1; e < MAX_ENTS; e++)
@@ -807,11 +803,12 @@ void HookExistingInfected()
 
 public void OnAllPluginsLoaded()
 {
-	HookExistingInfected();
-	// late load: players already in game
+	// late load: players already in game (first, it clears the per-client transmit state that
+	// HookExistingInfected fills in)
 	for (int i = 1; i <= MaxClients; i++)
 		if (IsClientInGame(i) && g_iPlTxHooked[i] != GetClientUserId(i))
 			OnClientPutInServer(i);
+	HookExistingInfected();
 }
 
 public void OnClientPutInServer(int client)
@@ -1559,7 +1556,7 @@ MRESReturn Detour_Backtrack_Pre_Impl(DHookReturn hReturn, DHookParam hParams)
 		return MRES_Ignored;
 	}
 
-	if (g_bRayPass && !NearAimRay(entity))
+	if (g_bRayPass && !NearAimRay(entity, target))
 	{
 		g_iStatOffRay++;
 		if (g_iDebug > 0)
@@ -2061,14 +2058,33 @@ MRESReturn Detour_Start_Pre(DHookParam hParams)
 	return MRES_ChangedHandled;
 }
 
-// Whether a bullet of the current gunshot pass can reach the entity: its body centre (at the
-// present; the margin covers how far it is rewound) is within AIM_RAY_DIST of the aim ray, plus
-// AIM_RAY_SPREAD per unit along it. A bullet that still hits an entity outside (a wider spread)
-// is tested against the engine's own rewind of it.
-bool NearAimRay(int entity)
+// Whether a bullet of the current gunshot pass can reach the entity: its body centre is within
+// AIM_RAY_DIST of the aim ray, plus AIM_RAY_SPREAD per unit along it. Tested at the present, where
+// the margin covers how far a common is rewound; a pouncing Hunter or a charging Charger can cross
+// more than that at a high ping, so players are also tested where they were at the target time.
+// A bullet that still hits an entity outside (a wider spread) is tested against the engine's own
+// rewind of it.
+bool NearAimRay(int entity, float target)
+{
+	float org[3];
+	GetEntDataVector(entity, g_iOffAbsOrigin, org);
+	if (IsOriginNearAimRay(org))
+		return true;
+	if (entity > MaxClients)
+		return false;
+	int n;
+	int idx = FindRecIndex(entity, target, n);
+	if (idx == -1)
+		return false;
+	for (int i = 0; i < 3; i++)
+		org[i] = view_as<float>(g_hHistory[entity].Get(idx, REC_ORG + i));
+	return IsOriginNearAimRay(org);
+}
+
+bool IsOriginNearAimRay(const float org[3])
 {
 	float d[3];
-	GetEntDataVector(entity, g_iOffAbsOrigin, d);
+	d = org;
 	d[2] += 36.0;
 	SubtractVectors(d, g_fRayOrg, d);
 	float along = GetVectorDotProduct(d, g_fRayDir);

@@ -2860,7 +2860,7 @@ void CPrintToChatAll(int client, const char[] format, any ...)
 		{
 			SetGlobalTransTarget(client);
 			VFormat(buffer, sizeof(buffer), format, 3);
-			PrintToChat(client, buffer);
+			PrintToChat(client, "%s", buffer);
 		}
 	}
 	else
@@ -2871,7 +2871,7 @@ void CPrintToChatAll(int client, const char[] format, any ...)
 			{
 				SetGlobalTransTarget(i);
 				VFormat(buffer, sizeof(buffer), format, 3);
-				PrintToChat(i, buffer);
+				PrintToChat(i, "%s", buffer);
 			}
 		}
 	}

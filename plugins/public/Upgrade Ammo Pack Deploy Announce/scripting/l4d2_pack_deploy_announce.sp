@@ -365,5 +365,5 @@ void CPrintToChat(int client, char[] message, any ...)
     ReplaceString(buffer, sizeof(buffer), "{green}", "\x04"); // Actually orange in L4D1/L4D2, but replicating colors.inc behaviour
     ReplaceString(buffer, sizeof(buffer), "{olive}", "\x05");
 
-    PrintToChat(client, buffer);
+    PrintToChat(client, "%s", buffer);
 }

@@ -230,22 +230,22 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
 6. l4d_witch_retreat_panic_fix  
    <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/l4d_witch_retreat_panic_fix>
 
-7. l4d2_chainsaw_fix  
+7. l4d2_chainsaw_fix (버그 수정)  
    <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/l4d2_chainsaw_fix>
 
-8. l4d2_item_hint  
+8. l4d2_item_hint (버그 수정)  
    <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/l4d2_item_hint>
 
-9. l4d2_skill_detect  
+9. l4d2_skill_detect (버그 수정)  
    <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/l4d2_skill_detect>
 
 10. l4dffannounce (알림 문구 수정)  
     <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/l4dffannounce>
 
-11. LMC_Black_and_White_Notifier (알림 문구 수정)  
+11. LMC_Black_and_White_Notifier (알림 문구 수정, 버그 수정)  
     <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/LMC_Black_and_White_Notifier>
 
-12. physics_object_pushfix  
+12. physics_object_pushfix (버그 수정)  
     <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/physics_object_pushfix>
 
 13. trigger_horde_notify (알림 문구 수정)  
@@ -302,13 +302,13 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
 30. l4d2_posesync (로직 수정)  
     <https://github.com/Thumos96/L4D2-Pose-Parameter-Lag-Compensation-Fix>
 
-31. Explosion Announcer  
+31. Explosion Announcer (버그 수정)  
     <https://forums.alliedmods.net/showthread.php?t=328006>
 
 32. Gear Transfer (버그 수정)  
     <https://forums.alliedmods.net/showthread.php?t=137616>
 
-33. l4d_path_to_goal  
+33. l4d_path_to_goal (버그 수정)  
     <https://forums.alliedmods.net/showthread.php?t=352685>
 
 34. l4d2_bugfix_deathspit (버그 수정)  
@@ -326,7 +326,7 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
 38. Throwable Announcer (버그 수정)  
     <https://forums.alliedmods.net/showthread.php?p=2719564>
 
-39. Upgrade Ammo Pack Deploy Announce  
+39. Upgrade Ammo Pack Deploy Announce (버그 수정)  
     <https://forums.alliedmods.net/showthread.php?p=2797826>
 
 40. weapon_give_no_auto_switch  
