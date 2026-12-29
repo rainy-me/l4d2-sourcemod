@@ -31,7 +31,7 @@ public void OnPluginStart()
     g_hConVarDoorSpeed = CreateConVar(
         "l4d2_tickrate_door_fix_speed_multiplier", "1.6",
         "Sets the speed of all prop_door entities on a map. 1.05 = 105% speed",
-        FCVAR_NONE, true, 0.1);
+        FCVAR_NOTIFY, true, 0.1);
     g_hConVarDoorSpeed.AddChangeHook(ConVarChanged_Update);
     AutoExecConfig(true, "l4d2_tickrate_door_fix");
 
