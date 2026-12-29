@@ -5,131 +5,69 @@
 #include <sdkhooks>
 #include <sdktools>
 
-#define MAX_EDICTS             2048    //(1 << 11)
-#define ENTITY_MAX_NAME_LENGTH 64
+#define MAX_EDICTS 2048
 
-static const char g_sDoorsTypeTracked[][ENTITY_MAX_NAME_LENGTH] = {
-    "prop_door_rotating",
-    "prop_door_rotating_checkpoint"
-};
-
-float  g_fDoorBaseSpeed[MAX_EDICTS];
-ConVar g_hConVarDoorSpeed;
-float  g_fDoorSpeed;
+ConVar g_hConVarMultiplier;
+float  g_fBaseSpeed[MAX_EDICTS];    // 배율을 적용하기 전의 문 속도
 
 public Plugin myinfo =
 {
     name        = "L4D2 Tickrate Door Fix",
     author      = "Rainy",
     description = "틱레이트 변경에 따른 문 속도 문제를 고칩니다.",
-    version     = "1.0.4",
+    version     = "1.0.5",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_tickrate_door_fix"
 };
 
 public void OnPluginStart()
 {
-    g_hConVarDoorSpeed = CreateConVar(
+    g_hConVarMultiplier = CreateConVar(
         "l4d2_tickrate_door_fix_speed_multiplier", "1.6",
-        "Sets the speed of all prop_door entities on a map. 1.05 = 105% speed",
+        "Sets the speed of all prop_door entities on a map. 1.15 = 115% speed",
         FCVAR_NOTIFY, true, 0.1);
-    g_hConVarDoorSpeed.AddChangeHook(ConVarChanged_Update);
+    g_hConVarMultiplier.AddChangeHook(ConVarChanged_Multiplier);
     AutoExecConfig(true, "l4d2_tickrate_door_fix");
 
-    g_fDoorSpeed = g_hConVarDoorSpeed.FloatValue;
-
-    GetDoorSettingsAll();
-    SetDoorSettingsAll();
+    // Late load
+    int door = -1;
+    while ((door = FindEntityByClassname(door, "prop_door_rotating*")) != -1)
+        Hook_SpawnPost(door);
 }
 
 public void OnPluginEnd()
 {
-    ResetDoorSettingsAll();
+    ScaleAllDoors(1.0);
 }
 
 public void OnEntityCreated(int entity, const char[] classname)
 {
-    if (classname[0] != 'p')
-        return;
-
-    for (int i = 0; i < sizeof(g_sDoorsTypeTracked); i++)
-    {
-        if (strcmp(classname, g_sDoorsTypeTracked[i], false) != 0)
-            continue;
+    // prop_door_rotating, prop_door_rotating_checkpoint
+    if (StrContains(classname, "prop_door_rotating", false) == 0)
         SDKHook(entity, SDKHook_SpawnPost, Hook_SpawnPost);
-        break;
-    }
 }
 
-void Hook_SpawnPost(int entity)
+void Hook_SpawnPost(int door)
 {
-    if (!IsValidEntity(entity))
+    if (!IsValidEntity(door))
         return;
 
-    // Save Original Settings.
-    GetDoorSettings(entity);
-
-    // Set Settings.
-    SetDoorSettings(entity);
+    g_fBaseSpeed[door] = GetEntPropFloat(door, Prop_Data, "m_flSpeed");
+    ScaleDoor(door, g_hConVarMultiplier.FloatValue);
 }
 
-void ConVarChanged_Update(ConVar convar, const char[] oldValue, const char[] newValue)
+void ConVarChanged_Multiplier(ConVar convar, const char[] oldValue, const char[] newValue)
 {
-    g_fDoorSpeed = g_hConVarDoorSpeed.FloatValue;
-    SetDoorSettingsAll();
+    ScaleAllDoors(convar.FloatValue);
 }
 
-void SetDoorSettingsAll()
+void ScaleAllDoors(float multiplier)
 {
-    int entity = -1;
-
-    for (int i = 0; i < sizeof(g_sDoorsTypeTracked); i++)
-    {
-        while ((entity = FindEntityByClassname(entity, g_sDoorsTypeTracked[i])) != INVALID_ENT_REFERENCE)
-            SetDoorSettings(entity);
-
-        entity = -1;
-    }
+    int door = -1;
+    while ((door = FindEntityByClassname(door, "prop_door_rotating*")) != -1)
+        ScaleDoor(door, multiplier);
 }
 
-void SetDoorSettings(int entity)
+void ScaleDoor(int door, float multiplier)
 {
-    float speed = g_fDoorBaseSpeed[entity] * g_fDoorSpeed;
-    SetEntPropFloat(entity, Prop_Data, "m_flSpeed", speed);
-}
-
-void ResetDoorSettingsAll()
-{
-    int entity = -1;
-
-    for (int i = 0; i < sizeof(g_sDoorsTypeTracked); i++)
-    {
-        while ((entity = FindEntityByClassname(entity, g_sDoorsTypeTracked[i])) != INVALID_ENT_REFERENCE)
-            ResetDoorSettings(entity);
-
-        entity = -1;
-    }
-}
-
-void ResetDoorSettings(int entity)
-{
-    float speed = g_fDoorBaseSpeed[entity];
-    SetEntPropFloat(entity, Prop_Data, "m_flSpeed", speed);
-}
-
-void GetDoorSettingsAll()
-{
-    int entity = -1;
-
-    for (int i = 0; i < sizeof(g_sDoorsTypeTracked); i++)
-    {
-        while ((entity = FindEntityByClassname(entity, g_sDoorsTypeTracked[i])) != INVALID_ENT_REFERENCE)
-            GetDoorSettings(entity);
-
-        entity = -1;
-    }
-}
-
-void GetDoorSettings(int entity)
-{
-    g_fDoorBaseSpeed[entity] = GetEntPropFloat(entity, Prop_Data, "m_flSpeed");
+    SetEntPropFloat(door, Prop_Data, "m_flSpeed", g_fBaseSpeed[door] * multiplier);
 }
