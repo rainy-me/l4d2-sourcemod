@@ -41,7 +41,6 @@ Action Hook_OnTakeDamage(int victim, int &attacker, int &inflictor, float &damag
 
     char classname[32];
     GetEntityClassname(inflictor, classname, sizeof(classname));
-    // 전기톱도 막으려면 || StrEqual(classname, "weapon_chainsaw") 추가
     if (StrEqual(classname, "weapon_melee"))
         return Plugin_Handled;
 
