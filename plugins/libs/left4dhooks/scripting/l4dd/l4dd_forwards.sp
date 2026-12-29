@@ -330,6 +330,9 @@ void SetupDetours(GameData hGameData = null)
 
 	if( !g_bLeft4Dead2 && g_bLinuxOS )
 	{
+		CreateDetour(hGameData,		DTR_ZombieManager_SpawnTank_Area,							DTR_ZombieManager_SpawnTank_Area_Post,						"L4DD::ZombieManager::SpawnTank_Area",								"L4D_OnSpawnTank");
+		CreateDetour(hGameData,		DTR_ZombieManager_SpawnTank_Area,							DTR_ZombieManager_SpawnTank_Area_Post,						"L4DD::ZombieManager::SpawnTank_Area",								"L4D_OnSpawnTank_Post",							true);
+		CreateDetour(hGameData,		DTR_ZombieManager_SpawnTank_Area,							DTR_ZombieManager_SpawnTank_Area_Post,						"L4DD::ZombieManager::SpawnTank_Area",								"L4D_OnSpawnTank_PostHandled",					true);
 		CreateDetour(hGameData,		DTR_ZombieManager_SpawnWitch_Area,							DTR_ZombieManager_SpawnWitch_Area_Post,						"L4DD::ZombieManager::SpawnWitch_Area",								"L4D_OnSpawnWitch");
 		CreateDetour(hGameData,		DTR_ZombieManager_SpawnWitch_Area,							DTR_ZombieManager_SpawnWitch_Area_Post,						"L4DD::ZombieManager::SpawnWitch_Area",								"L4D_OnSpawnWitch_Post",						true);
 		CreateDetour(hGameData,		DTR_ZombieManager_SpawnWitch_Area,							DTR_ZombieManager_SpawnWitch_Area_Post,						"L4DD::ZombieManager::SpawnWitch_Area",								"L4D_OnSpawnWitch_PostHandled",					true);
@@ -1325,6 +1328,61 @@ MRESReturn Spawn_TankWitch_Post(Handle hForward, Handle hForward2, DHookReturn h
 
 	return MRES_Ignored;
 }
+bool g_bBlock_ZombieManager_SpawnTank;
+MRESReturn DTR_ZombieManager_SpawnTank_Area(DHookReturn hReturn, DHookParam hParams) // Forward "L4D_OnSpawnTank"
+{
+	//PrintToServer("##### DTR_ZombieManager_SpawnTank_Area");
+	g_bBlock_ZombieManager_SpawnTank = false;
+
+	// From the post hook
+	/*
+	int entity = hReturn.Value;
+	if( entity == 0 ) return MRES_Ignored;
+	float a1[3];
+	GetEntPropVector(entity, Prop_Send, "m_vecOrigin", a1);
+	*/
+
+	float a2[3];
+	hParams.GetVector(2, a2);
+
+	Action aResult = Plugin_Continue;
+	Call_StartForward(g_hFWD_ZombieManager_SpawnTank);
+	Call_PushArray(NULL_VECTOR, sizeof(a2));
+	Call_PushArray(a2, sizeof(a2));
+	Call_Finish(aResult);
+
+	if( aResult == Plugin_Handled )
+	{
+		g_bBlock_ZombieManager_SpawnTank = true;
+
+		// RemoveEntity(entity); // From the post hook
+		hReturn.Value = -1;
+		return MRES_Supercede;
+	}
+
+	return MRES_Ignored;
+}
+
+MRESReturn DTR_ZombieManager_SpawnTank_Area_Post(DHookReturn hReturn, DHookParam hParams) // Forward "L4D_OnSpawnTank_Post" and "L4D_OnSpawnTank_PostHandled"
+{
+	//PrintToServer("##### DTR_ZombieManager_SpawnTank_Area_Post");
+	float a1[3], a2[3];
+
+	int entity = hReturn.Value;
+	if( entity > 0 && IsClientInGame(entity) )
+	{
+		GetClientAbsOrigin(entity, a1);
+		hParams.GetVector(2, a2);
+	}
+
+	Call_StartForward(g_bBlock_ZombieManager_SpawnTank ? g_hFWD_ZombieManager_SpawnTank_PostHandled : g_hFWD_ZombieManager_SpawnTank_Post);
+	Call_PushCell(entity);
+	Call_PushArray(a1, sizeof(a1));
+	Call_PushArray(a2, sizeof(a2));
+	Call_Finish();
+
+	return MRES_Ignored;
+}
 
 // L4D1 Linux clone function detour
 /*
@@ -1345,12 +1403,13 @@ MRESReturn DTR_ZombieManager_SpawnWitch_Area(DHookReturn hReturn, DHookParam hPa
 	int entity = hReturn.Value;
 	if( entity == 0 ) return MRES_Ignored;
 
-	float a1[3], a2[3];
+	float a1[3];
 	GetEntPropVector(entity, Prop_Send, "m_vecOrigin", a1);
-	hParams.GetVector(2, a2);
 	*/
 
 	float a2[3];
+	hParams.GetVector(2, a2);
+
 	Action aResult = Plugin_Continue;
 	Call_StartForward(g_hFWD_ZombieManager_SpawnWitch);
 	Call_PushArray(NULL_VECTOR, sizeof(a2));
@@ -1372,13 +1431,19 @@ MRESReturn DTR_ZombieManager_SpawnWitch_Area(DHookReturn hReturn, DHookParam hPa
 MRESReturn DTR_ZombieManager_SpawnWitch_Area_Post(DHookReturn hReturn, DHookParam hParams) // Forward "L4D_OnSpawnWitch_Post" and "L4D_OnSpawnWitch_PostHandled"
 {
 	//PrintToServer("##### DTR_ZombieManager_SpawnWitch_Area_Post");
-	float a2[3];
+	float a1[3], a2[3];
 
 	int entity = hReturn.Value;
 
+	if( entity > MaxClients )
+	{
+		GetEntPropVector(entity, Prop_Send, "m_vecOrigin", a1);
+		hParams.GetVector(2, a2);
+	}
+
 	Call_StartForward(g_bBlock_ZombieManager_SpawnWitch ? g_hFWD_ZombieManager_SpawnWitch_PostHandled : g_hFWD_ZombieManager_SpawnWitch_Post);
 	Call_PushCell(entity);
-	Call_PushArray(NULL_VECTOR, sizeof(a2));
+	Call_PushArray(a1, sizeof(a1));
 	Call_PushArray(a2, sizeof(a2));
 	Call_Finish();
 
@@ -3553,16 +3618,16 @@ MRESReturn DTR_CTerrorPlayer_OnIncapacitatedAsSurvivor(int pThis, DHookReturn hR
 
 	if( g_bLeft4Dead2 )
 	{
-		inflictor = hParams.GetObjectVar(1, 48, ObjectValueType_EhandlePtr);
-		attacker = hParams.GetObjectVar(1, 52, ObjectValueType_EhandlePtr);
+		inflictor = hParams.GetObjectVar(1, 48, ObjectValueType_Ehandle);
+		attacker = hParams.GetObjectVar(1, 52, ObjectValueType_Ehandle);
 		weapon = hParams.GetObjectVar(1, 56, ObjectValueType_Ehandle);
 		damage = hParams.GetObjectVar(1, 60, ObjectValueType_Float);
 		damagetype = hParams.GetObjectVar(1, 72, ObjectValueType_Int);
 	}
 	else
 	{
-		inflictor = hParams.GetObjectVar(1, 36, ObjectValueType_EhandlePtr);
-		attacker = hParams.GetObjectVar(1, 40, ObjectValueType_EhandlePtr);
+		inflictor = hParams.GetObjectVar(1, 36, ObjectValueType_Ehandle);
+		attacker = hParams.GetObjectVar(1, 40, ObjectValueType_Ehandle);
 		damage = hParams.GetObjectVar(1, 44, ObjectValueType_Float);
 		damagetype = hParams.GetObjectVar(1, 56, ObjectValueType_Int);
 
@@ -3596,18 +3661,22 @@ MRESReturn DTR_CTerrorPlayer_OnIncapacitatedAsSurvivor(int pThis, DHookReturn hR
 
 	if( aResult == Plugin_Changed )
 	{
+		if( inflictor == -1 ) inflictor = 0;
+		if( attacker == -1 ) attacker = 0;
+		if( weapon == -1 ) weapon = 0;
+
 		if( g_bLeft4Dead2 )
 		{
-			hParams.SetObjectVar(1, 48, ObjectValueType_EhandlePtr, inflictor);
-			hParams.SetObjectVar(1, 52, ObjectValueType_EhandlePtr, attacker);
+			hParams.SetObjectVar(1, 48, ObjectValueType_Ehandle, inflictor);
+			hParams.SetObjectVar(1, 52, ObjectValueType_Ehandle, attacker);
 			hParams.SetObjectVar(1, 56, ObjectValueType_Ehandle, weapon);
 			hParams.SetObjectVar(1, 60, ObjectValueType_Float, damage);
 			hParams.SetObjectVar(1, 72, ObjectValueType_Int, damagetype);
 		}
 		else
 		{
-			hParams.SetObjectVar(1, 36, ObjectValueType_EhandlePtr, inflictor);
-			hParams.SetObjectVar(1, 40, ObjectValueType_EhandlePtr, attacker);
+			hParams.SetObjectVar(1, 36, ObjectValueType_Ehandle, inflictor);
+			hParams.SetObjectVar(1, 40, ObjectValueType_Ehandle, attacker);
 			hParams.SetObjectVar(1, 44, ObjectValueType_Float, damage);
 			hParams.SetObjectVar(1, 56, ObjectValueType_Int, damagetype);
 		}
@@ -3628,16 +3697,16 @@ MRESReturn DTR_CTerrorPlayer_OnIncapacitatedAsSurvivor_Post(int pThis, DHookRetu
 
 	if( g_bLeft4Dead2 )
 	{
-		inflictor = hParams.GetObjectVar(1, 48, ObjectValueType_EhandlePtr);
-		attacker = hParams.GetObjectVar(1, 52, ObjectValueType_EhandlePtr);
+		inflictor = hParams.GetObjectVar(1, 48, ObjectValueType_Ehandle);
+		attacker = hParams.GetObjectVar(1, 52, ObjectValueType_Ehandle);
 		weapon = hParams.GetObjectVar(1, 56, ObjectValueType_Ehandle);
 		damage = hParams.GetObjectVar(1, 60, ObjectValueType_Float);
 		damagetype = hParams.GetObjectVar(1, 72, ObjectValueType_Int);
 	}
 	else
 	{
-		inflictor = hParams.GetObjectVar(1, 36, ObjectValueType_EhandlePtr);
-		attacker = hParams.GetObjectVar(1, 40, ObjectValueType_EhandlePtr);
+		inflictor = hParams.GetObjectVar(1, 36, ObjectValueType_Ehandle);
+		attacker = hParams.GetObjectVar(1, 40, ObjectValueType_Ehandle);
 		damage = hParams.GetObjectVar(1, 44, ObjectValueType_Float);
 		damagetype = hParams.GetObjectVar(1, 56, ObjectValueType_Int);
 
@@ -4516,8 +4585,8 @@ MRESReturn DTR_CGasCanEvent_Killed(int pThis, DHookReturn hReturn, DHookParam hP
 	//PrintToServer("##### DTR_CGasCanEvent_Killed");
 	g_bBlock_CGasCanEvent_Killed = false;
 
-	int a1 = hParams.GetObjectVar(1, 48, ObjectValueType_EhandlePtr);
-	int a2 = hParams.GetObjectVar(1, 52, ObjectValueType_EhandlePtr);
+	int a1 = hParams.GetObjectVar(1, 48, ObjectValueType_Ehandle);
+	int a2 = hParams.GetObjectVar(1, 52, ObjectValueType_Ehandle);
 
 	Action aResult = Plugin_Continue;
 	Call_StartForward(g_hFWD_CGasCanEvent_Killed);
@@ -4536,8 +4605,11 @@ MRESReturn DTR_CGasCanEvent_Killed(int pThis, DHookReturn hReturn, DHookParam hP
 
 	if( aResult == Plugin_Changed )
 	{
-		hParams.SetObjectVar(1, 48, ObjectValueType_EhandlePtr, a1);
-		hParams.SetObjectVar(1, 52, ObjectValueType_EhandlePtr, a2);
+		if( a1 == -1 ) a1 = 0;
+		if( a2 == -1 ) a1 = 0;
+
+		hParams.SetObjectVar(1, 48, ObjectValueType_Ehandle, a1);
+		hParams.SetObjectVar(1, 52, ObjectValueType_Ehandle, a2);
 		return MRES_ChangedHandled;
 	}
 
@@ -4547,8 +4619,8 @@ MRESReturn DTR_CGasCanEvent_Killed(int pThis, DHookReturn hReturn, DHookParam hP
 MRESReturn DTR_CGasCanEvent_Killed_Post(int pThis, DHookReturn hReturn, DHookParam hParams) // Forward "L4D2_CGasCan_EventKilled_Post" and "L4D2_CGasCan_EventKilled_PostHandled"
 {
 	//PrintToServer("##### DTR_CGasCanEvent_Killed");
-	int a1 = hParams.GetObjectVar(1, 48, ObjectValueType_EhandlePtr);
-	int a2 = hParams.GetObjectVar(1, 52, ObjectValueType_EhandlePtr);
+	int a1 = hParams.GetObjectVar(1, 48, ObjectValueType_Ehandle);
+	int a2 = hParams.GetObjectVar(1, 52, ObjectValueType_Ehandle);
 
 	Call_StartForward(g_bBlock_CGasCanEvent_Killed ? g_hFWD_CGasCanEvent_Killed_PostHandled : g_hFWD_CGasCanEvent_Killed_Post);
 	Call_PushCell(pThis);
@@ -4566,8 +4638,8 @@ MRESReturn DTR_CPhysicsProp_OnTakeDamage(int pThis, DHookReturn hReturn, DHookPa
 
 	if( GetEntProp(pThis, Prop_Data, "m_nModelIndex") != g_iGasCanModel ) return MRES_Ignored; // Verify "weapon_gascan" type
 
-	int a1 = hParams.GetObjectVar(1, 48, ObjectValueType_EhandlePtr);
-	int a2 = hParams.GetObjectVar(1, 52, ObjectValueType_EhandlePtr);
+	int a1 = hParams.GetObjectVar(1, 48, ObjectValueType_Ehandle);
+	int a2 = hParams.GetObjectVar(1, 52, ObjectValueType_Ehandle);
 
 	Action aResult = Plugin_Continue;
 	Call_StartForward(g_hFWD_CGasCanEvent_Killed);
@@ -4586,8 +4658,11 @@ MRESReturn DTR_CPhysicsProp_OnTakeDamage(int pThis, DHookReturn hReturn, DHookPa
 
 	if( aResult == Plugin_Changed )
 	{
-		hParams.SetObjectVar(1, 48, ObjectValueType_EhandlePtr, a1);
-		hParams.SetObjectVar(1, 52, ObjectValueType_EhandlePtr, a2);
+		if( a1 == -1 ) a1 = 0;
+		if( a2 == -1 ) a1 = 0;
+
+		hParams.SetObjectVar(1, 48, ObjectValueType_Ehandle, a1);
+		hParams.SetObjectVar(1, 52, ObjectValueType_Ehandle, a2);
 		return MRES_ChangedHandled;
 	}
 
@@ -4599,8 +4674,8 @@ MRESReturn DTR_CPhysicsProp_OnTakeDamage_Post(int pThis, DHookReturn hReturn, DH
 	if( GetEntProp(pThis, Prop_Data, "m_nModelIndex") != g_iGasCanModel ) return MRES_Ignored; // Verify "weapon_gascan" type
 
 	//PrintToServer("##### DTR_CPhysicsProp_OnTakeDamage");
-	int a1 = hParams.GetObjectVar(1, 48, ObjectValueType_EhandlePtr);
-	int a2 = hParams.GetObjectVar(1, 52, ObjectValueType_EhandlePtr);
+	int a1 = hParams.GetObjectVar(1, 48, ObjectValueType_Ehandle);
+	int a2 = hParams.GetObjectVar(1, 52, ObjectValueType_Ehandle);
 
 	Call_StartForward(g_bBlock_CGasCanEvent_Killed ? g_hFWD_CGasCanEvent_Killed_PostHandled : g_hFWD_CGasCanEvent_Killed_Post);
 	Call_PushCell(pThis);
