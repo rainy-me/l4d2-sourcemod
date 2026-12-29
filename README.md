@@ -287,7 +287,7 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
 25. l4d2_fix_deathspit  
     <https://github.com/SirPlease/L4D2-Competitive-Rework/blob/master/addons/sourcemod/scripting/l4d2_fix_deathspit.sp>
 
-26. l4d2_sg552_zoom_fix (버그 수정)  
+26. l4d2_sg552_zoom_fix  
     <https://github.com/SirPlease/L4D2-Competitive-Rework/blob/master/addons/sourcemod/scripting/l4d2_sg552_zoom_fix.sp>
 
 27. survivor_mvp (convar 기본값 수정, 버그 수정)  
