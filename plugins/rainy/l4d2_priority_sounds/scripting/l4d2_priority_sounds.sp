@@ -207,7 +207,7 @@ public Plugin myinfo =
     name        = "L4D2 Priority Sounds",
     author      = "Rainy",
     description = "우선순위가 높은 소리가 다른 소리에 끊기지 않게 합니다.",
-    version     = "1.0.0",
+    version     = "1.0.1",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_priority_sounds"
 };
 
@@ -222,9 +222,14 @@ public void OnPluginStart()
             g_esLastSound[e][c].Init();
     }
 
-    AddNormalSoundHook(SoundHook_Normal);
-
     RegAdminCmd("sm_priority_sounds_reset", Cmd_Reset, ADMFLAG_ROOT);
+}
+
+// 소리 훅은 등록한 순서대로 불리므로 가장 나중에 등록해서,
+// 다른 플러그인(l4d2_silent_si_fix 등)이 막은 소리를 재생 중인 것으로 기록하지 않게 한다
+public void OnAllPluginsLoaded()
+{
+    AddNormalSoundHook(SoundHook_Normal);
 }
 
 Action Cmd_Reset(int client, int args)
