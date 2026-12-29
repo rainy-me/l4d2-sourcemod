@@ -6,7 +6,7 @@
 #include <left4dhooks>
 
 #define MAX_WEAPON_SLOTS      5
-#define SWITCH_WAIT_TICKS     50
+#define SWITCH_WAIT_TIMEOUT   1.0
 #define SWITCH_CHECK_INTERVAL 0.2
 #define SWITCH_CHECK_TIMEOUT  1.5
 #define EF_DIMLIGHT           4
@@ -24,7 +24,7 @@ public Plugin myinfo =
     name        = "L4D2 Idle State Fix",
     author      = "Rainy",
     description = "유휴 복귀 시 시야, 손전등, 아드레날린, 들고 있는 무기를 유휴 전 상태로 되돌립니다.",
-    version     = "1.0.1",
+    version     = "1.0.2",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_idle_state_fix"
 };
 
@@ -175,7 +175,7 @@ void RedeployWeapon(int client, int currentSlot)
     pack.WriteCell(GetClientUserId(client));
     pack.WriteCell(EntIndexToEntRef(weapon));
     pack.WriteCell(currentSlot);
-    pack.WriteCell(GetGameTickCount() + SWITCH_WAIT_TICKS);
+    pack.WriteFloat(GetGameTime() + SWITCH_WAIT_TIMEOUT);
     RequestFrame(Frame_SwitchBack, pack);
 }
 
@@ -184,10 +184,10 @@ void RedeployWeapon(int client, int currentSlot)
 void Frame_SwitchBack(DataPack pack)
 {
     pack.Reset();
-    int client = GetClientOfUserId(pack.ReadCell());
-    int weapon = EntRefToEntIndex(pack.ReadCell());
-    int slot   = pack.ReadCell();
-    int expire = pack.ReadCell();
+    int   client = GetClientOfUserId(pack.ReadCell());
+    int   weapon = EntRefToEntIndex(pack.ReadCell());
+    int   slot   = pack.ReadCell();
+    float expire = pack.ReadFloat();
 
     if (!IsValidAliveSurvivor(client) || weapon == INVALID_ENT_REFERENCE)
     {
@@ -195,7 +195,7 @@ void Frame_SwitchBack(DataPack pack)
         return;
     }
 
-    if (GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon") != weapon || GetGameTickCount() >= expire)
+    if (GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon") != weapon || GetGameTime() >= expire)
     {
         delete pack;
         SwitchToSlot(client, slot);
