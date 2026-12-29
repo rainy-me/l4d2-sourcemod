@@ -5,15 +5,17 @@
 #include <sdktools>
 #include <left4dhooks>
 
-#define MAX_WEAPON_SLOTS  5
-#define SWITCH_WAIT_TICKS 50
-#define EF_DIMLIGHT       4
+#define MAX_WEAPON_SLOTS      5
+#define SWITCH_WAIT_TICKS     50
+#define SWITCH_CHECK_INTERVAL 0.3
+#define SWITCH_CHECK_TIMEOUT  1.5
+#define EF_DIMLIGHT           4
 
 ConVar g_hConVarAdrenalineDuration;
 float  g_fIdleAngles[MAXPLAYERS + 1][3];
 int    g_iIdleBotUserId[MAXPLAYERS + 1]     = { 0, ... };    // 0이면 유휴 기록 없음
-int    g_iIdleWeapon[MAXPLAYERS + 1]        = { INVALID_ENT_REFERENCE, ... };
-int    g_iHeldWeapon[MAXPLAYERS + 1]        = { INVALID_ENT_REFERENCE, ... };
+int    g_iIdleSlot[MAXPLAYERS + 1]          = { -1, ... };
+int    g_iHeldSlot[MAXPLAYERS + 1]          = { -1, ... };
 bool   g_bIdleFlashlight[MAXPLAYERS + 1]    = { false, ... };
 float  g_fAdrenalineEndTime[MAXPLAYERS + 1] = { 0.0, ... };
 
@@ -22,7 +24,7 @@ public Plugin myinfo =
     name        = "L4D2 Idle State Fix",
     author      = "Rainy",
     description = "유휴 복귀 시 시야, 손전등, 아드레날린, 들고 있는 무기를 유휴 전 상태로 되돌립니다.",
-    version     = "1.0.0",
+    version     = "1.0.1",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_idle_state_fix"
 };
 
@@ -46,8 +48,7 @@ public void OnClientPutInServer(int client)
 // 유휴 직전 상태를 매 틱 기록
 public void OnPlayerRunCmdPost(int client)
 {
-    int weapon            = GetHeldWeapon(client);
-    g_iHeldWeapon[client] = weapon != -1 ? EntIndexToEntRef(weapon) : INVALID_ENT_REFERENCE;
+    g_iHeldSlot[client] = GetHeldGunSlot(client);
 }
 
 void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
@@ -104,7 +105,7 @@ void Event_GoIdle(Event event, const char[] name, bool dontBroadcast)
     {
         GetClientEyeAngles(client, g_fIdleAngles[client]);
         g_iIdleBotUserId[client]  = event.GetInt("bot");
-        g_iIdleWeapon[client]     = g_iHeldWeapon[client];
+        g_iIdleSlot[client]       = g_iHeldSlot[client];
         g_bIdleFlashlight[client] = (GetEntProp(client, Prop_Send, "m_fEffects") & EF_DIMLIGHT) != 0;
     }
 }
@@ -128,9 +129,9 @@ void Event_ReturnFromIdle(Event event, const char[] name, bool dontBroadcast)
 
     RequestFrame(Frame_RestoreIdleState, GetClientUserId(client));
 
-    int weapon = EntRefToEntIndex(g_iIdleWeapon[client]);
-    if (weapon != INVALID_ENT_REFERENCE)
-        RedeployWeapon(client, weapon);
+    // 유휴 중 봇이 무기를 바꿔 주웠을 수 있으므로 무기가 아니라 슬롯 기준으로 되돌림
+    if (g_iIdleSlot[client] != -1)
+        RedeployWeapon(client, g_iIdleSlot[client]);
 }
 
 void Frame_RestoreIdleState(int userid)
@@ -147,10 +148,10 @@ void Frame_RestoreIdleState(int userid)
 
 // 재장전 중 유휴하면 클라이언트의 1인칭 재장전 애니메이션이 멈춰 있다가 복귀 시 이어서 재생되며 시야가 2도가량 흔들림
 // 클라이언트가 직접 유휴 전에 들고 있던 무기를 다시 꺼내게 해서 그 애니메이션을 덮어씀
-void RedeployWeapon(int client, int weapon)
+void RedeployWeapon(int client, int currentSlot)
 {
-    int currentSlot = GetGunSlot(client, weapon);
-    if (currentSlot == -1)
+    int weapon = GetPlayerWeaponSlot(client, currentSlot);
+    if (weapon == -1)
         return;
 
     int otherSlot = -1;
@@ -163,7 +164,7 @@ void RedeployWeapon(int client, int weapon)
     // 봇이 다른 무기로 바꿔 들고 있었으면 원래 무기를 바로 꺼냄
     if (GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon") != weapon)
     {
-        ClientCommand(client, "slot%d", currentSlot + 1);
+        SwitchToSlot(client, currentSlot);
         return;
     }
 
@@ -201,15 +202,63 @@ void Frame_SwitchBack(DataPack pack)
     if (GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon") != weapon || GetGameTickCount() >= expire)
     {
         delete pack;
-        ClientCommand(client, "slot%d", slot + 1);
+        SwitchToSlot(client, slot);
         return;
     }
 
     RequestFrame(Frame_SwitchBack, pack);
 }
 
-// 손에 든 무기가 주무기나 보조무기이면 그 무기를, 아니면 -1을 반환
-int GetHeldWeapon(int client)
+// 복귀 직후에는 클라이언트가 슬롯 명령을 무시할 수 있어서, 실제로 바뀔 때까지 확인하며 다시 보냄
+void SwitchToSlot(int client, int slot)
+{
+    ClientCommand(client, "slot%d", slot + 1);
+
+    int      activeWeapon = GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon");
+    DataPack pack;
+    CreateDataTimer(SWITCH_CHECK_INTERVAL, Timer_CheckSwitch, pack, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+    pack.WriteCell(GetClientUserId(client));
+    pack.WriteCell(slot);
+    pack.WriteCell(activeWeapon > 0 ? EntIndexToEntRef(activeWeapon) : INVALID_ENT_REFERENCE);
+    pack.WriteFloat(GetGameTime() + SWITCH_CHECK_TIMEOUT);
+}
+
+Action Timer_CheckSwitch(Handle timer, DataPack pack)
+{
+    pack.Reset();
+    int   client    = GetClientOfUserId(pack.ReadCell());
+    int   slot      = pack.ReadCell();
+    int   oldWeapon = EntRefToEntIndex(pack.ReadCell());
+    float expire    = pack.ReadFloat();
+
+    // 무력화 중에는 무기를 바꿀 수 없음
+    if (!IsValidAliveSurvivor(client) || GetEntProp(client, Prop_Send, "m_isIncapacitated") != 0)
+        return Plugin_Stop;
+
+    int weapon       = GetPlayerWeaponSlot(client, slot);
+    int activeWeapon = GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon");
+    if (weapon == -1 || activeWeapon == weapon)
+        return Plugin_Stop;
+
+    // 그 사이 플레이어가 직접 다른 무기를 골랐으면 건드리지 않음
+    if (oldWeapon != INVALID_ENT_REFERENCE && activeWeapon > 0 && activeWeapon != oldWeapon)
+        return Plugin_Stop;
+
+    if (GetGameTime() < expire)
+    {
+        ClientCommand(client, "slot%d", slot + 1);
+        return Plugin_Continue;
+    }
+
+    // 클라이언트가 끝까지 바꾸지 않으면 서버에서 직접 바꿈
+    char classname[64];
+    GetEntityClassname(weapon, classname, sizeof(classname));
+    FakeClientCommand(client, "use %s", classname);
+    return Plugin_Stop;
+}
+
+// 손에 든 무기가 주무기면 0, 보조무기면 1, 아니면 -1을 반환
+int GetHeldGunSlot(int client)
 {
     if (!IsValidAliveSurvivor(client))
         return -1;
@@ -218,7 +267,7 @@ int GetHeldWeapon(int client)
     if (weapon <= 0)
         return -1;
 
-    return GetGunSlot(client, weapon) != -1 ? weapon : -1;
+    return GetGunSlot(client, weapon);
 }
 
 // 무기가 주무기면 0, 보조무기면 1, 아니면 -1을 반환
