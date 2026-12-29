@@ -58,7 +58,7 @@ public Action L4D_OnPelletSpreadDir(int weapon, float &angle, int pellet, int ma
     if (count == 2)
         deg = (start + count == maxPellets ? 135.0 : 45.0) + 180.0 * index;
 
-    // 게임은 각도 0~180을 한 바퀴(360도)로 쓴다. (visualise_impacts로 확인)
+    // 게임은 각도 0~180을 한 바퀴(360도)로 쓴다.
     angle = deg / 2.0;
     return Plugin_Changed;
 }
