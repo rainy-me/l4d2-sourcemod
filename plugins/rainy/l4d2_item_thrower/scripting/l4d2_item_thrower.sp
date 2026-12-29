@@ -38,7 +38,7 @@ public Plugin myinfo =
     name        = "L4D2 Item Thrower",
     author      = "Rainy",
     description = "들고 있는 무기/아이템을 앞으로 던집니다.",
-    version     = "1.0.1",
+    version     = "1.0.2",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_item_thrower"
 };
 
@@ -89,7 +89,9 @@ void ThrowItem(int client)
             SetEntProp(weapon, Prop_Send, "m_isDualWielding", 0);
             SetEntProp(weapon, Prop_Send, "m_hasDualWeapons", 0);
 
-            int newClip = GetEntProp(weapon, Prop_Send, "m_iClip1") / 2;
+            // 홀수면 남는 한 발은 먼저 던지는 쪽에 넣습니다.
+            int clip    = GetEntProp(weapon, Prop_Send, "m_iClip1");
+            int newClip = clip / 2;
             SetEntProp(weapon, Prop_Send, "m_iClip1", newClip);
 
             int secondPistol = CreateEntityByName("weapon_pistol");
@@ -97,7 +99,7 @@ void ThrowItem(int client)
             {
                 DispatchSpawn(secondPistol);
                 SetEntProp(secondPistol, Prop_Send, "m_nSkin", GetEntProp(weapon, Prop_Send, "m_nSkin"));
-                SetEntProp(secondPistol, Prop_Send, "m_iClip1", newClip);
+                SetEntProp(secondPistol, Prop_Send, "m_iClip1", clip - newClip);
                 TeleportEntity(secondPistol, pos, angles, velocity);
 
                 float pistolAngVel[3];
