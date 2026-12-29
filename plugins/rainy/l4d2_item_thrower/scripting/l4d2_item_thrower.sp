@@ -38,7 +38,7 @@ public Plugin myinfo =
     name        = "L4D2 Item Thrower",
     author      = "Rainy",
     description = "들고 있는 무기/아이템을 앞으로 던집니다.",
-    version     = "1.0.2",
+    version     = "1.0.3",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_item_thrower"
 };
 
@@ -65,6 +65,10 @@ void ThrowItem(int client)
 {
     int weapon = GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon");
     if (weapon == -1 || GetEntProp(client, Prop_Send, "m_isIncapacitated") != 0)
+        return;
+
+    // 특수좀비에게 잡혀 있거나 거치 기관총을 쓰는 중에는 버릴 수 없음
+    if (IsPinned(client) || IsUsingMinigun(client))
         return;
 
     char weaponClass[64];
@@ -172,6 +176,17 @@ void GetRandomSpin(float angVel[3])
     angVel[0] = float(GetRandomInt(-50, 50));
     angVel[1] = float(GetRandomInt(100, 200));
     angVel[2] = float(GetRandomInt(-20, 20));
+}
+
+bool IsPinned(int client)
+{
+    if (L4D_IsPlayerPinned(client))
+        return true;
+
+    // 차저가 처박은 뒤 내려찍기를 시작하기 전까지는 위의 값이 비어 있을 수 있다
+    int charger = L4D2_GetQueuedPummelAttacker(client);
+    return (charger > 0 && charger <= MaxClients && IsClientInGame(charger) && IsPlayerAlive(charger)
+            && L4D2_GetQueuedPummelVictim(charger) == client && L4D2_IsInQueuedPummel(charger));
 }
 
 bool InClassList(const char[] weaponClass, const char[][] list, int size)
