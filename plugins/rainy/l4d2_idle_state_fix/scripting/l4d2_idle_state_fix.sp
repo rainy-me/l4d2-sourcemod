@@ -153,6 +153,15 @@ void RedeployWeapon(int client, int currentSlot)
     if (weapon == -1)
         return;
 
+    if (GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon") != weapon)
+    {
+        SwitchToSlot(client, currentSlot);
+        return;
+    }
+
+    if (!IsMagnum(weapon))
+        return;
+
     int otherSlot = -1;
     for (int i = 0; i < MAX_WEAPON_SLOTS && otherSlot == -1; i++)
     {
@@ -160,13 +169,7 @@ void RedeployWeapon(int client, int currentSlot)
             otherSlot = i;
     }
 
-    if (GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon") != weapon)
-    {
-        SwitchToSlot(client, currentSlot);
-        return;
-    }
-
-    if (otherSlot == -1 || !IsMagnum(weapon))
+    if (otherSlot == -1)
         return;
 
     ClientCommand(client, "slot%d", otherSlot + 1);
@@ -270,16 +273,15 @@ int GetGunSlot(int client, int weapon)
 {
     if (weapon == GetPlayerWeaponSlot(client, 0))
         return 0;
-    else if (weapon == GetPlayerWeaponSlot(client, 1))
+    if (weapon == GetPlayerWeaponSlot(client, 1))
         return 1;
-    else
-        return -1;
+    return -1;
 }
 
 bool IsMagnum(int weapon)
 {
     char classname[32];
-    return weapon > 0 && IsValidEntity(weapon) && GetEntityClassname(weapon, classname, sizeof(classname)) && StrEqual(classname, "weapon_pistol_magnum");
+    return GetEntityClassname(weapon, classname, sizeof(classname)) && StrEqual(classname, "weapon_pistol_magnum");
 }
 
 // 유휴 플레이어가 있는 봇이면 그 플레이어를, 아니면 0을 반환
