@@ -24,7 +24,7 @@ public Plugin myinfo =
     name        = "L4D2 Idle State Fix",
     author      = "Rainy",
     description = "유휴 복귀 시 시야, 손전등, 아드레날린, 들고 있는 무기를 유휴 전 상태로 되돌립니다.",
-    version     = "1.0.2",
+    version     = "1.0.3",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_idle_state_fix"
 };
 
@@ -254,7 +254,8 @@ Action Timer_CheckSwitch(Handle timer, DataPack pack)
 
 int GetHeldGunSlot(int client)
 {
-    if (!IsValidAliveSurvivor(client))
+    // 무력화 중에는 강제로 보조무기를 들게 되므로 제외
+    if (!IsValidAliveSurvivor(client) || GetEntProp(client, Prop_Send, "m_isIncapacitated") != 0)
         return -1;
 
     int weapon = GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon");
