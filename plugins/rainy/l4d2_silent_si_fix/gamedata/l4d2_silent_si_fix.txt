@@ -1,0 +1,46 @@
+"Games"
+{
+	"left4dead2"
+	{
+		"Functions"
+		{
+			"CTerrorPlayer::OnFallDamage"
+			{
+				"signature"		"CTerrorPlayer::OnFallDamage"
+				"callconv"		"thiscall"
+				"return"		"void"
+				"this"			"entity"
+				"arguments"
+				{
+					"damage"
+					{
+						"type"	"float"
+					}
+				}
+			}
+		}
+
+		"Offsets"
+		{
+			/* 다음 목소리를 낼 수 있는 시각을 재는 CountdownTimer (vtable, m_duration, m_timestamp)
+			 * 윈도우에서는 OnFallDamage 안에서 lea로 두 번 참조하는 값(0x30AC)이다
+			 */
+			"CTerrorPlayer::m_vocalizeTimer"
+			{
+				"linux"			"12440"
+				"windows"		"12460"
+			}
+		}
+
+		"Signatures"
+		{
+			/* 윈도우에서는 함수 안에서 m_vocalizeTimer(0x30AC)를 참조하는지로 확인한다 */
+			"CTerrorPlayer::OnFallDamage"
+			{
+				"library"		"server"
+				"linux"			"@_ZN13CTerrorPlayer12OnFallDamageEf"
+				"windows"		"\x55\x8B\xEC\x81\xEC\xD4\x00\x00\x00\xA1\x2A\x2A\x2A\x2A\x33\xC5\x89\x45\xFC\x56"
+			}
+		}
+	}
+}

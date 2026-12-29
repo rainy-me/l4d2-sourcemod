@@ -3,7 +3,10 @@
 
 #include <sourcemod>
 #include <sdktools>
+#include <dhooks>
 #include <left4dhooks>
+
+#define GAMEDATA              "l4d2_silent_si_fix"
 
 #define SMOKER_IDLE_INTERVAL  2.45
 #define HUNTER_GROWL_INTERVAL 2.6
@@ -15,14 +18,26 @@
 // 플러그인이 alert를 낸 뒤 이 시간 동안 엔진의 alert를 막는다 (가장 긴 alert가 약 3초)
 #define ALERT_BLOCK_TIME      3.0
 
+// 이 거리 안의 생존자에게는 게임이 보내지 않은 목소리도 보낸다
+#define VOICE_RANGE           1500.0
+
+// CountdownTimer 안의 위치
+#define TIMER_DURATION        4
+#define TIMER_TIMESTAMP       8
+
 ConVar      g_hConVarAutoConvars;
 
+bool        g_bVoiceRangeHooked;
 bool        g_bRoundEnded;
 bool        g_bEmitting[MAXPLAYERS + 1];
 bool        g_bIdleCue[MAXPLAYERS + 1];     // 헌터의 웅크림이나 자키의 생존자 포착을 이미 처리했는지
 float       g_fAlertTime[MAXPLAYERS + 1];
 float       g_fJockeyCueTime[MAXPLAYERS + 1];
 Handle      g_hIdleTimer[MAXPLAYERS + 1];
+
+int         g_iOffsetVocalizeTimer;
+float       g_fSavedDuration[MAXPLAYERS + 1];
+float       g_fSavedTimestamp[MAXPLAYERS + 1];
 
 static char g_sSmokerAlert[][] = {
     "player/smoker/voice/alert/smoker_alert_01.wav",
@@ -97,12 +112,26 @@ public Plugin myinfo =
     name        = "L4D2 Silent SI Fix",
     author      = "Rainy",
     description = "특수좀비의 무음 문제를 고칩니다. l4d2_priority_sounds와 함께 쓰는 것을 권장합니다.",
-    version     = "1.0.1",
+    version     = "1.1.0",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_silent_si_fix"
 };
 
 public void OnPluginStart()
 {
+    GameData gameData = new GameData(GAMEDATA);
+    if (gameData == null)
+        SetFailState("Failed to load %s.txt gamedata.", GAMEDATA);
+
+    g_iOffsetVocalizeTimer = gameData.GetOffset("CTerrorPlayer::m_vocalizeTimer");
+    if (g_iOffsetVocalizeTimer == -1)
+        SetFailState("Failed to get offset 'CTerrorPlayer::m_vocalizeTimer'.");
+
+    DynamicDetour detour = DynamicDetour.FromConf(gameData, "CTerrorPlayer::OnFallDamage");
+    delete gameData;
+    if (detour == null || !detour.Enable(Hook_Pre, DHook_OnFallDamagePre) || !detour.Enable(Hook_Post, DHook_OnFallDamagePost))
+        SetFailState("Failed to detour 'CTerrorPlayer::OnFallDamage'.");
+    delete detour;
+
     g_hConVarAutoConvars = CreateConVar(
         "l4d2_silent_si_fix_auto_convars", "1",
         "ON/OFF auto convars updater. (1=ON, 0=OFF)",
@@ -120,6 +149,12 @@ public void OnPluginStart()
 
 public void OnConfigsExecuted()
 {
+    // Plugin_Changed를 반환하면 뒤에 등록된 훅은 불리지 않으므로, l4d2_priority_sounds보다 뒤에 오도록 맵마다 다시 등록한다
+    if (g_bVoiceRangeHooked)
+        RemoveNormalSoundHook(SoundHook_VoiceRange);
+    AddNormalSoundHook(SoundHook_VoiceRange);
+    g_bVoiceRangeHooked = true;
+
     if (!g_hConVarAutoConvars.BoolValue)
         return;
 
@@ -227,6 +262,10 @@ Action SoundHook_Normal(int clients[64], int &numClients, char sample[PLATFORM_M
     if (!IsInfected(entity) || g_bEmitting[entity])
         return Plugin_Continue;
 
+    // 높은 곳에서 착지하면 게임이 빈 소리를 내서 재생 중이던 목소리를 끊으므로 막는다
+    if (channel == SNDCHAN_VOICE && StrContains(sample, "common/null.wav", false) != -1 && IsPlayerAlive(entity) && !L4D_IsPlayerGhost(entity))
+        return Plugin_Stop;
+
     // 플러그인이 방금 alert를 냈으면 엔진의 alert는 막는다 (같은 채널이라 겹치면 먼저 난 소리가 끊긴다)
     if (StrContains(sample, "/voice/alert/", false) != -1 && GetGameTime() - g_fAlertTime[entity] < ALERT_BLOCK_TIME)
         return Plugin_Stop;
@@ -270,6 +309,56 @@ Action SoundHook_Normal(int clients[64], int &numClients, char sample[PLATFORM_M
     }
 
     return Plugin_Continue;
+}
+
+// 게임은 특수좀비 목소리를 PAS(소리가 닿는다고 판단한 구역) 안의 플레이어에게만 보내서 모퉁이나 다른 층에서는 안 들릴 수 있다.
+// 받는 사람만 늘리고 음량은 그대로 두므로, 거리에 따라 작아지는 것은 클라이언트가 처리한다
+Action SoundHook_VoiceRange(int clients[64], int &numClients, char sample[PLATFORM_MAX_PATH], int &entity, int &channel, float &volume, int &level, int &pitch, int &flags, char soundEntry[PLATFORM_MAX_PATH], int &seed)
+{
+    // 플러그인이 직접 내는 소리는 이미 모두에게 보낸다
+    if (!IsInfected(entity) || g_bEmitting[entity] || L4D_IsPlayerGhost(entity))
+        return Plugin_Continue;
+    if (StrContains(sample, "/voice/", false) == -1)
+        return Plugin_Continue;
+
+    float origin[3], pos[3];
+    GetClientAbsOrigin(entity, origin);
+
+    bool added;
+    for (int i = 1; i <= MaxClients && numClients < sizeof(clients); i++)
+    {
+        if (!IsClientInGame(i) || IsFakeClient(i) || GetClientTeam(i) != L4D_TEAM_SURVIVOR)
+            continue;
+
+        GetClientAbsOrigin(i, pos);
+        if (GetVectorDistance(origin, pos, true) > VOICE_RANGE * VOICE_RANGE || IsRecipient(i, clients, numClients))
+            continue;
+
+        clients[numClients++] = i;
+        added                 = true;
+    }
+    return added ? Plugin_Changed : Plugin_Continue;
+}
+
+// 특수좀비는 낙하 피해를 받지 않는데도 게임이 착지 후 1초 동안 새 목소리를 막으므로, 타이머를 착지 전 값으로 되돌린다
+MRESReturn DHook_OnFallDamagePre(int client, DHookParam params)
+{
+    if (IsInfected(client))
+    {
+        g_fSavedDuration[client]  = GetEntDataFloat(client, g_iOffsetVocalizeTimer + TIMER_DURATION);
+        g_fSavedTimestamp[client] = GetEntDataFloat(client, g_iOffsetVocalizeTimer + TIMER_TIMESTAMP);
+    }
+    return MRES_Ignored;
+}
+
+MRESReturn DHook_OnFallDamagePost(int client, DHookParam params)
+{
+    if (IsInfected(client))
+    {
+        SetEntDataFloat(client, g_iOffsetVocalizeTimer + TIMER_DURATION, g_fSavedDuration[client]);
+        SetEntDataFloat(client, g_iOffsetVocalizeTimer + TIMER_TIMESTAMP, g_fSavedTimestamp[client]);
+    }
+    return MRES_Ignored;
 }
 
 void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast)
@@ -488,6 +577,16 @@ float GetIdleInterval(L4D2ZombieClassType zombieClass)
             return CHARGER_IDLE_INTERVAL;
     }
     return 0.0;
+}
+
+bool IsRecipient(int client, const int[] clients, int numClients)
+{
+    for (int i = 0; i < numClients; i++)
+    {
+        if (clients[i] == client)
+            return true;
+    }
+    return false;
 }
 
 bool IsInfected(int client)
