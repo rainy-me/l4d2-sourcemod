@@ -18,7 +18,7 @@ public Plugin myinfo =
     name        = "L4D2 Tank Props Glow",
     author      = "Rainy",
     description = "탱크가 날릴 수 있는 물체에 글로우 효과를 줍니다.",
-    version     = "1.2.4",
+    version     = "1.2.5",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_tank_props_glow"
 };
 
@@ -136,7 +136,7 @@ void GetColor(int color[3])
 bool IsTankProp(int entity)
 {
     // 아틀라스 볼, 벽돌 팔레트, 쓰레기통, 지게차, 통나무, 나무
-    static const char keywords[][] = { "atlas_ball", "brick_pallet", "dumpster", "forklift", "log", "tree" };
+    static const char keywords[][] = { "atlas_break_ball", "brickpallets.mdl", "dumpster", "forklift", "log", "tree" };
 
     char              modelName[128];
     GetEntPropString(entity, Prop_Data, "m_ModelName", modelName, sizeof(modelName));
