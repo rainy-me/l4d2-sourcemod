@@ -4,12 +4,11 @@
 #include <sourcemod>
 #include <dhooks>
 
-#define GAMEDATA  "l4d2_si_ability"
+#define GAMEDATA  "l4d2_jockey_shove_cap_block"
 #define ZC_JOCKEY 5
 
 ConVar      g_hConVarBlockTime;
 DynamicHook g_hLeapOnTouch;
-int         g_iShovedUserId[MAXPLAYERS + 1];
 float       g_fBlockEndTime[MAXPLAYERS + 1];
 
 public Plugin myinfo =
@@ -17,7 +16,7 @@ public Plugin myinfo =
     name        = "L4D2 Jockey Shove Cap Block",
     author      = "Rainy",
     description = "생존자에게 밀쳐진 자키가 일정 시간 동안 생존자를 잡지 못하도록 합니다.",
-    version     = "1.0.1",
+    version     = "1.0.2",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_jockey_shove_cap_block"
 };
 
@@ -41,7 +40,6 @@ public void OnPluginStart()
         _, true, 1.0, true, 10.0);
     AutoExecConfig(true, "l4d2_jockey_shove_cap_block");
 
-    HookEvent("round_start", Event_RoundStart, EventHookMode_PostNoCopy);
     HookEvent("player_shoved", Event_PlayerShoved);
 
     // Late load
@@ -50,19 +48,15 @@ public void OnPluginStart()
         g_hLeapOnTouch.HookEntity(Hook_Pre, entity, DHook_LeapOnTouch);
 }
 
+public void OnClientPutInServer(int client)
+{
+    g_fBlockEndTime[client] = 0.0;
+}
+
 public void OnEntityCreated(int entity, const char[] classname)
 {
     if (strcmp(classname, "ability_leap") == 0)
         g_hLeapOnTouch.HookEntity(Hook_Pre, entity, DHook_LeapOnTouch);
-}
-
-void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
-{
-    for (int i = 0; i <= MAXPLAYERS; i++)
-    {
-        g_iShovedUserId[i] = 0;
-        g_fBlockEndTime[i] = 0.0;
-    }
 }
 
 void Event_PlayerShoved(Event event, const char[] name, bool dontBroadcast)
@@ -70,13 +64,9 @@ void Event_PlayerShoved(Event event, const char[] name, bool dontBroadcast)
     if (!IsSurvivor(GetClientOfUserId(event.GetInt("attacker"))))
         return;
 
-    int userid = event.GetInt("userid");
-    int client = GetClientOfUserId(userid);
+    int client = GetClientOfUserId(event.GetInt("userid"));
     if (IsJockey(client))
-    {
-        g_iShovedUserId[client] = userid;
         g_fBlockEndTime[client] = GetGameTime() + g_hConVarBlockTime.FloatValue;
-    }
 }
 
 MRESReturn DHook_LeapOnTouch(int ability, DHookParam params)
@@ -85,8 +75,7 @@ MRESReturn DHook_LeapOnTouch(int ability, DHookParam params)
     if (!IsJockey(jockey) || !IsSurvivor(params.Get(1)))
         return MRES_Ignored;
 
-    // 같은 슬롯에 다른 플레이어가 들어온 경우를 userid로 걸러낸다.
-    if (g_iShovedUserId[jockey] == GetClientUserId(jockey) && g_fBlockEndTime[jockey] >= GetGameTime())
+    if (g_fBlockEndTime[jockey] >= GetGameTime())
         return MRES_Supercede;
 
     return MRES_Ignored;

@@ -1,0 +1,17 @@
+"Games"
+{
+	"left4dead2"
+	{
+		"Offsets"
+		{
+			/* CBaseAbility::OnTouch(CBaseEntity *)의 vtable 인덱스. 윈도우는 리눅스 - 1
+			 * 윈도우에서는 "pounce_fail" 문자열을 참조하는 CLunge 함수로 찾는다 (CLeap 등 다른 능력도 인덱스가 같음)
+			 */
+			"CBaseAbility::OnTouch"
+			{
+				"linux"			"216"
+				"windows"		"215"
+			}
+		}
+	}
+}
