@@ -181,35 +181,32 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
 
 ### B. 미사용 자작 플러그인
 
-1. [l4d2_block_idle](/plugins/archive/l4d2_block_idle/)  
-   유휴 모드를 차단합니다.
-
-2. [l4d2_block_idle_reload](/plugins/archive/l4d2_block_idle_reload/)  
+1. [l4d2_block_idle_reload](/plugins/archive/l4d2_block_idle_reload/)  
    유휴 장전을 차단합니다.
 
-3. [l4d2_block_thirdperson](/plugins/archive/l4d2_block_thirdperson/)  
+2. [l4d2_block_thirdperson](/plugins/archive/l4d2_block_thirdperson/)  
    3인칭 모드를 차단합니다.
 
-4. [l4d2_common_anim_tick](/plugins/archive/l4d2_common_anim_tick/)  
+3. [l4d2_common_anim_tick](/plugins/archive/l4d2_common_anim_tick/)  
    일반좀비의 애니메이션을 매 틱 진행시켜 서버 히트박스의 자세가 NextBot 업데이트 주기만큼 늦는 문제를 고칩니다.
 
-5. [l4d2_dingshot](/plugins/archive/l4d2_dingshot/)  
+4. [l4d2_dingshot](/plugins/archive/l4d2_dingshot/)  
    헤드샷 시 띵 소리를 출력합니다.
 
-6. [l4d2_grenade_sky_return](/plugins/archive/l4d2_grenade_sky_return/)  
+5. [l4d2_grenade_sky_return](/plugins/archive/l4d2_grenade_sky_return/)  
    유탄이 하늘에 닿아 사라지지 않고, 하늘이 끝없이 열려 있는 것처럼 다시 떨어지게 합니다.
 
-7. [l4d2_kick_dead_si](/plugins/archive/l4d2_kick_dead_si/)  
+6. [l4d2_kick_dead_si](/plugins/archive/l4d2_kick_dead_si/)  
    죽은 특수좀비 봇을 즉시 추방하여 리스폰이 지연되지 않게 합니다.
 
-8. [l4d2_no_ledge_hang](/plugins/archive/l4d2_no_ledge_hang/)  
+7. [l4d2_no_ledge_hang](/plugins/archive/l4d2_no_ledge_hang/)  
    생존자가 난간에 매달리는 기능을 제거합니다.
 
-9. [l4d2_one_punch_shove](/plugins/archive/l4d2_one_punch_shove/)  
+8. [l4d2_one_punch_shove](/plugins/archive/l4d2_one_punch_shove/)  
    일반좀비, 특수좀비를 밀치기 한 번으로 죽일 수 있습니다.
 
-10. [l4d2_print_entity_info](/plugins/archive/l4d2_print_entity_info/)  
-    크로스헤어가 가리키는 엔티티의 상세 정보를 출력합니다.
+9. [l4d2_print_entity_info](/plugins/archive/l4d2_print_entity_info/)  
+   크로스헤어가 가리키는 엔티티의 상세 정보를 출력합니다.
 
 ### C. 공개 플러그인
 
