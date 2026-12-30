@@ -19,7 +19,7 @@ public Plugin myinfo =
     name        = "L4D2 Kick Dead SI",
     author      = "Rainy",
     description = "죽은 특수좀비 봇을 즉시 추방하여 리스폰이 지연되지 않게 합니다.",
-    version     = "1.0.0",
+    version     = "1.0.1",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/archive/l4d2_kick_dead_si"
 };
 
@@ -89,9 +89,10 @@ public void OnIncapacitatedAsTank_Post(int client, int attacker, int inflictor, 
     g_bDying[client] = false;
 }
 
+// 스피터가 추방되면 남은 침의 공격자가 사라져 피격 음악과 대사가 나지 않으므로 스피터는 추방하지 않는다
 Action EntityHook_EventKilledPre(int victim, int &attacker, int &inflictor, float &damage, int &damageType, int &weapon, float damageForce[3], float damagePos[3])
 {
-    if (GetClientTeam(victim) == Team_Infected)
+    if (GetClientTeam(victim) == Team_Infected && GetZombieClass(victim) != ZClass_Spitter)
         BeginDeath(victim);
 
     return Plugin_Continue;
