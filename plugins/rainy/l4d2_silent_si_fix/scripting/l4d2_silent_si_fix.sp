@@ -112,7 +112,7 @@ public Plugin myinfo =
     name        = "L4D2 Silent SI Fix",
     author      = "Rainy",
     description = "특수좀비의 무음 문제를 고칩니다. l4d2_priority_sounds와 함께 쓰는 것을 권장합니다.",
-    version     = "1.1.0",
+    version     = "1.1.1",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_silent_si_fix"
 };
 
@@ -263,7 +263,8 @@ Action SoundHook_Normal(int clients[64], int &numClients, char sample[PLATFORM_M
         return Plugin_Continue;
 
     // 높은 곳에서 착지하면 게임이 빈 소리를 내서 재생 중이던 목소리를 끊으므로 막는다
-    if (channel == SNDCHAN_VOICE && StrContains(sample, "common/null.wav", false) != -1 && IsPlayerAlive(entity) && !L4D_IsPlayerGhost(entity))
+    // 죽을 때 나는 빈 소리는 살아 있을 때의 목소리를 끊어야 하므로, 체력이 남아 있을 때만 막는다
+    if (channel == SNDCHAN_VOICE && StrContains(sample, "common/null.wav", false) != -1 && IsPlayerAlive(entity) && GetClientHealth(entity) > 0 && !L4D_IsPlayerGhost(entity))
         return Plugin_Stop;
 
     // 플러그인이 방금 alert를 냈으면 엔진의 alert는 막는다 (같은 채널이라 겹치면 먼저 난 소리가 끊긴다)
