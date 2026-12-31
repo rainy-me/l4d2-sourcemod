@@ -632,7 +632,7 @@ void SetupHooks()
 		LogError("ScriptGetBoneOrigin/ScriptGetBoneAngles not found, sm_posesync_drawhitboxes will not work.");
 
 	// Gaps in the engine's lag compensation. Each one only needs its own entries.
-	DynamicDetour dWants = DynamicDetour.FromConf(gd, "CTerrorPlayer::WantsLagCompensationOnEntity");
+	DynamicDetour dWants = DynamicDetour.FromConf(gd, "l4d2_posesync::WantsLagCompensationOnEntity");
 	if (dWants != null && dWants.Enable(Hook_Pre, Detour_Wants_Pre))
 	{
 		if (dWants.Enable(Hook_Post, Detour_Wants_Post))

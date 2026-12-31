@@ -7,7 +7,7 @@
 			/* bool CLagCompensationManager::BacktrackEntity(CBaseEntity *entity, float targetTime,
 			 *     LagRecordList *track, LagRecord *restore, LagRecord *change, bool wantsAnims)
 			 */
-			"CLagCompensationManager::BacktrackEntity"
+			"l4d2_npc_lagcomp_fix::BacktrackEntity"
 			{
 				"signature"		"CLagCompensationManager::BacktrackEntity"
 				"callconv"		"thiscall"

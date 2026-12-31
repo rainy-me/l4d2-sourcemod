@@ -96,7 +96,9 @@
 			//      const CBitVec<MAX_EDICTS> *pEntityTransmitBits) const
 			// this = the player whose command is being lag compensated. Asked by StartLagCompensation
 			// for every lag compensated entity. Used by sm_posesync_swing and sm_posesync_ridden.
-			"CTerrorPlayer::WantsLagCompensationOnEntity"
+			// Own name: DHooks merges same-named functions of all gamedata files (l4d2_lagcomp_manager has one
+			// with other argument names), which would double the argument count and crash.
+			"l4d2_posesync::WantsLagCompensationOnEntity"
 			{
 				"signature"	"CTerrorPlayer::WantsLagCompensationOnEntity"
 				"callconv"	"thiscall"

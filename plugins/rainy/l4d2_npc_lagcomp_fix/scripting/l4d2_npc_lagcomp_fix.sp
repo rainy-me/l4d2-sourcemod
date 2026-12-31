@@ -27,7 +27,7 @@ public Plugin myinfo =
     name        = "L4D2 NPC Lag Compensation Fix",
     author      = "Rainy",
     description = "일반좀비와 윗치의 랙 보상에 cl_interp_npcs를 반영하여 화면에 보이는 위치와 피격 위치를 맞춥니다.",
-    version     = "1.0.0",
+    version     = "1.0.1",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_npc_lagcomp_fix"
 };
 
@@ -37,7 +37,9 @@ public void OnPluginStart()
     if (gameData == null)
         SetFailState("Failed to load %s.txt gamedata.", GAMEDATA);
 
-    g_hBacktrackEntity = DynamicDetour.FromConf(gameData, "CLagCompensationManager::BacktrackEntity");
+    // DHooks는 이름이 같은 함수 설정을 모든 게임데이터에서 하나로 합치므로 l4d2_posesync와 겹치지 않는 이름을 쓴다.
+    // 이름이 같고 인자 이름이 다르면 인자 수가 늘어나 크래시한다.
+    g_hBacktrackEntity = DynamicDetour.FromConf(gameData, "l4d2_npc_lagcomp_fix::BacktrackEntity");
     if (g_hBacktrackEntity == null)
         SetFailState("Failed to create detour 'CLagCompensationManager::BacktrackEntity'.");
 
