@@ -15,7 +15,7 @@ public Plugin myinfo =
     name        = "L4D2 No Survivor Bots",
     author      = "Rainy",
     description = "생존자 봇을 처치하고 중도 참가자를 부활시킵니다.",
-    version     = "1.1.0",
+    version     = "1.1.1",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_no_survivor_bots"
 };
 
@@ -66,6 +66,9 @@ Action Timer_RespawnNewPlayer(Handle timer, int userid)
         return Plugin_Continue;
 
     RespawnNewPlayer(client);
+    // 사람이 없는 동안 살려둔 봇을 정리
+    if (IsEnabled() && L4D_HasAnySurvivorLeftSafeArea())
+        KillBots();
     return Plugin_Stop;
 }
 
@@ -79,6 +82,10 @@ void Timer_KillBots(Handle timer)
 // ------------------------------------
 void KillBots()
 {
+    // 사람이 없을 때 봇을 죽이면 전멸 처리되어 라운드가 끝없이 재시작된다
+    if (!HasHumanSurvivor())
+        return;
+
     for (int i = 1; i <= MaxClients; i++)
     {
         if (!IsClientInGame(i) || !IsFakeClient(i) || !IsPlayerAlive(i) || GetClientTeam(i) != 2)
@@ -134,6 +141,19 @@ int GetLowestFlowSurvivor(int exclude)
         }
     }
     return best;
+}
+
+// 유휴 상태인 사람은 관전 팀에 있으므로 대신 뛰는 봇으로 확인
+bool HasHumanSurvivor()
+{
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (!IsClientInGame(i) || GetClientTeam(i) != 2)
+            continue;
+        if (!IsFakeClient(i) || (IsPlayerAlive(i) && IsIdlePlayer(i)))
+            return true;
+    }
+    return false;
 }
 
 bool IsIdlePlayer(int client)
