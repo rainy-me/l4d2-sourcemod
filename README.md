@@ -119,64 +119,67 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
 27. [l4d2_no_survivor_bots](/plugins/rainy/l4d2_no_survivor_bots/)  
     생존자 봇을 처치하고 중도 참가자를 부활시킵니다.
 
-28. [l4d2_observer](/plugins/rainy/l4d2_observer/)  
+28. [l4d2_npc_lagcomp_fix](/plugins/rainy/l4d2_npc_lagcomp_fix/)  
+    일반좀비와 윗치의 랙 보상에 cl_interp_npcs를 반영하여 화면에 보이는 위치와 피격 위치를 맞춥니다.
+
+29. [l4d2_observer](/plugins/rainy/l4d2_observer/)  
     !ob 명령으로 캐릭터를 봇에게 넘기고 완전한 관전자가 될 수 있도록 합니다.
 
-29. [l4d2_player_connect_notifier](/plugins/rainy/l4d2_player_connect_notifier/)  
+30. [l4d2_player_connect_notifier](/plugins/rainy/l4d2_player_connect_notifier/)  
     플레이어가 서버에 접속하면 채팅창에 알립니다.
 
-30. [l4d2_priority_sounds](/plugins/rainy/l4d2_priority_sounds/)  
+31. [l4d2_priority_sounds](/plugins/rainy/l4d2_priority_sounds/)  
     우선순위가 높은 소리가 다른 소리에 끊기지 않게 합니다.
 
-31. [l4d2_quick_healing](/plugins/rainy/l4d2_quick_healing/)  
+32. [l4d2_quick_healing](/plugins/rainy/l4d2_quick_healing/)  
     시작 은신처 내에서 1회 한정 킷을 즉시 사용할 수 있습니다.
 
-32. [l4d2_ragdoll_remover](/plugins/rainy/l4d2_ragdoll_remover/)  
+33. [l4d2_ragdoll_remover](/plugins/rainy/l4d2_ragdoll_remover/)  
     일반좀비/특수좀비의 ragdoll을 즉시 제거합니다.
 
-33. [l4d2_reserve_ammo_multiplier](/plugins/rainy/l4d2_reserve_ammo_multiplier/)  
+34. [l4d2_reserve_ammo_multiplier](/plugins/rainy/l4d2_reserve_ammo_multiplier/)  
     예비 탄약 소지량을 배율로 조정합니다.
 
-34. [l4d2_round_restart_delay](/plugins/rainy/l4d2_round_restart_delay/)  
+35. [l4d2_round_restart_delay](/plugins/rainy/l4d2_round_restart_delay/)  
     라운드 재시작 지연 시간을 조정합니다.
 
-35. [l4d2_silent_si_fix](/plugins/rainy/l4d2_silent_si_fix/)  
+36. [l4d2_silent_si_fix](/plugins/rainy/l4d2_silent_si_fix/)  
     특수좀비의 무음 문제를 고칩니다. l4d2_priority_sounds와 함께 쓰는 것을 권장합니다.
 
-36. [l4d2_skip_outtro](/plugins/rainy/l4d2_skip_outtro/)  
+37. [l4d2_skip_outtro](/plugins/rainy/l4d2_skip_outtro/)  
     맵 클리어 시 아웃트로를 빠르게 건너뜁니다.
 
-37. [l4d2_smoker_instant_grab_fix](/plugins/rainy/l4d2_smoker_instant_grab_fix/)  
+38. [l4d2_smoker_instant_grab_fix](/plugins/rainy/l4d2_smoker_instant_grab_fix/)  
     특정 물체 위에 서 있을 때 스모커에게 잡히면 즉시 조작이 불가능한 버그를 고칩니다.
 
-38. [l4d2_spit_fizzle](/plugins/rainy/l4d2_spit_fizzle/)  
+39. [l4d2_spit_fizzle](/plugins/rainy/l4d2_spit_fizzle/)  
     스피터가 죽거나 스태거에 걸리면 스핏 투사체가 사라집니다.
 
-39. [l4d2_static_shotgun_spread](/plugins/rainy/l4d2_static_shotgun_spread/)  
+40. [l4d2_static_shotgun_spread](/plugins/rainy/l4d2_static_shotgun_spread/)  
     샷건 펠릿을 바닐라 위력에 맞춘 고정 링 패턴으로 발사합니다.
 
-40. [l4d2_suicide](/plugins/rainy/l4d2_suicide/)  
+41. [l4d2_suicide](/plugins/rainy/l4d2_suicide/)  
     어드민 권한 없이 !kill 또는 /kill 명령을 사용할 수 있도록 합니다.
 
-41. [l4d2_tank_props_glow](/plugins/rainy/l4d2_tank_props_glow/)  
+42. [l4d2_tank_props_glow](/plugins/rainy/l4d2_tank_props_glow/)  
     탱크가 날릴 수 있는 물체에 글로우 효과를 줍니다.
 
-42. [l4d2_tank_witch_spawn_notifier](/plugins/rainy/l4d2_tank_witch_spawn_notifier/)  
+43. [l4d2_tank_witch_spawn_notifier](/plugins/rainy/l4d2_tank_witch_spawn_notifier/)  
     탱크 및 윗치의 스폰을 알립니다.
 
-43. [l4d2_tickrate_door_fix](/plugins/rainy/l4d2_tickrate_door_fix/)  
+44. [l4d2_tickrate_door_fix](/plugins/rainy/l4d2_tickrate_door_fix/)  
     틱레이트 변경에 따른 문 속도 문제를 고칩니다.
 
-44. [l4d2_tickrate_fall_damage_fix](/plugins/rainy/l4d2_tickrate_fall_damage_fix/)  
+45. [l4d2_tickrate_fall_damage_fix](/plugins/rainy/l4d2_tickrate_fall_damage_fix/)  
     틱레이트가 높을 때 늘어나는 낙하 데미지를 30틱 기준으로 고칩니다.
 
-45. [l4d2_unstuck](/plugins/rainy/l4d2_unstuck/)  
+46. [l4d2_unstuck](/plugins/rainy/l4d2_unstuck/)  
     끼인 플레이어가 스스로 탈출할 수 있는 명령을 제공합니다.
 
-46. [l4d2_witch_update_rate](/plugins/rainy/l4d2_witch_update_rate/)  
+47. [l4d2_witch_update_rate](/plugins/rainy/l4d2_witch_update_rate/)  
     nb_update_frequency와 관계없이 윗치의 NextBot 업데이트 빈도를 별도로 설정합니다.
 
-47. [l4d2_worker_bile_fix](/plugins/rainy/l4d2_worker_bile_fix/)  
+48. [l4d2_worker_bile_fix](/plugins/rainy/l4d2_worker_bile_fix/)  
     공사장 인부 좀비가 담즙 폭탄에 반응하도록 고칩니다.
 
 ### B. 미사용 자작 플러그인

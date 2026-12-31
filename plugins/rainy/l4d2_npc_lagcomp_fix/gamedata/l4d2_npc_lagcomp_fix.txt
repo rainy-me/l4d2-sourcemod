@@ -1,0 +1,69 @@
+"Games"
+{
+	"left4dead2"
+	{
+		"Functions"
+		{
+			/* bool CLagCompensationManager::BacktrackEntity(CBaseEntity *entity, float targetTime,
+			 *     LagRecordList *track, LagRecord *restore, LagRecord *change, bool wantsAnims)
+			 */
+			"CLagCompensationManager::BacktrackEntity"
+			{
+				"signature"		"CLagCompensationManager::BacktrackEntity"
+				"callconv"		"thiscall"
+				"return"		"bool"
+				"this"			"ignore"
+				"arguments"
+				{
+					"entity"
+					{
+						"type"	"cbaseentity"
+					}
+					"targetTime"
+					{
+						"type"	"float"
+					}
+					"track"
+					{
+						"type"	"int"
+					}
+					"restore"
+					{
+						"type"	"int"
+					}
+					"change"
+					{
+						"type"	"int"
+					}
+					"wantsAnims"
+					{
+						"type"	"int"
+					}
+				}
+			}
+		}
+
+		"Offsets"
+		{
+			/* CLagCompensationManager::StartLagCompensation
+			 *   movss xmm2, dword ptr [edi + 1CF4h]
+			 */
+			"CBasePlayer::m_fLerpTime"
+			{
+				"linux"			"7408"
+				"windows"		"7412"
+			}
+		}
+
+		"Signatures"
+		{
+			/* 윈도우에서는 "BacktrackEntity" 문자열을 참조하는 함수이고, StartLagCompensation이 호출한다 */
+			"CLagCompensationManager::BacktrackEntity"
+			{
+				"library"		"server"
+				"linux"			"@_ZN23CLagCompensationManager15BacktrackEntityEP11CBaseEntityfP19CUtlFixedLinkedListI9LagRecordEPS3_S6_b"
+				"windows"		"\x53\x8B\xDC\x83\xEC\x08\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x04\x89\x6C\x24\x04\x8B\xEC\x81\xEC\x38\x01\x00\x00\xA1\x2A\x2A\x2A\x2A\x33\xC5\x89\x45\xFC\x8B\x43\x14"
+			}
+		}
+	}
+}
