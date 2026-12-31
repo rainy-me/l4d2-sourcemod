@@ -287,49 +287,52 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
 25. l4d2_fix_deathspit  
     <https://github.com/SirPlease/L4D2-Competitive-Rework/blob/master/addons/sourcemod/scripting/l4d2_fix_deathspit.sp>
 
-26. l4d2_sg552_zoom_fix  
+26. l4d2_lagcomp_manager  
+    <https://github.com/SirPlease/L4D2-Competitive-Rework/blob/master/addons/sourcemod/scripting/l4d2_lagcomp_manager.sp>
+
+27. l4d2_sg552_zoom_fix  
     <https://github.com/SirPlease/L4D2-Competitive-Rework/blob/master/addons/sourcemod/scripting/l4d2_sg552_zoom_fix.sp>
 
-27. survivor_mvp (convar 기본값 수정, 버그 수정)  
+28. survivor_mvp (convar 기본값 수정, 버그 수정)  
     <https://github.com/SirPlease/L4D2-Competitive-Rework/blob/master/addons/sourcemod/scripting/survivor_mvp.sp>
 
-28. l4d2_kill_sound (버그 수정)  
+29. l4d2_kill_sound (버그 수정)  
     <https://github.com/Hatsune-Imagine/l4d2-plugins/tree/main/l4d2_kill_sound>
 
-29. l4d2_a2s_fix (버그 수정)  
+30. l4d2_a2s_fix (버그 수정)  
     <https://github.com/lakwsh/l4d2_vomit_fix/blob/master/l4d2_a2s_fix.sp>
 
-30. l4d2_parseline_fix  
+31. l4d2_parseline_fix  
     <https://github.com/xiaolinRM/L4D2Plugins/tree/main/l4d2_parseline_fix>
 
-31. l4d2_posesync (로직 수정)  
+32. l4d2_posesync (로직 수정)  
     <https://github.com/Thumos96/L4D2-Pose-Parameter-Lag-Compensation-Fix>
 
-32. Explosion Announcer (버그 수정)  
+33. Explosion Announcer (버그 수정)  
     <https://forums.alliedmods.net/showthread.php?t=328006>
 
-33. Gear Transfer (버그 수정)  
+34. Gear Transfer (버그 수정)  
     <https://forums.alliedmods.net/showthread.php?t=137616>
 
-34. l4d_path_to_goal (버그 수정)  
+35. l4d_path_to_goal (버그 수정)  
     <https://forums.alliedmods.net/showthread.php?t=352685>
 
-35. l4d2_pistol_reload_empty_fix  
+36. l4d2_pistol_reload_empty_fix  
     <https://forums.alliedmods.net/showthread.php?t=320496>
 
-36. noteam_nudging (앉은 봇도 밀리지 않게 수정)  
+37. noteam_nudging (앉은 봇도 밀리지 않게 수정)  
     <https://forums.alliedmods.net/showthread.php?p=2758622>
 
-37. Shove Direction Fix  
+38. Shove Direction Fix  
     <https://forums.alliedmods.net/showthread.php?p=2675039>
 
-38. Throwable Announcer (버그 수정)  
+39. Throwable Announcer (버그 수정)  
     <https://forums.alliedmods.net/showthread.php?p=2719564>
 
-39. Upgrade Ammo Pack Deploy Announce (버그 수정)  
+40. Upgrade Ammo Pack Deploy Announce (버그 수정)  
     <https://forums.alliedmods.net/showthread.php?p=2797826>
 
-40. weapon_give_no_auto_switch  
+41. weapon_give_no_auto_switch  
     <https://forums.alliedmods.net/showthread.php?t=341173>
 
 ### D. 라이브러리
