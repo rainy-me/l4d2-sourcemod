@@ -2,7 +2,7 @@
 {
 	"#MOTD_Title"
 	{
-		"en"	"Rainy Local Server"
-		"ko"	"Rainy 로컬 서버"
+		"en"	"Rainy Server"
+		"ko"	"Rainy 서버"
 	}
 }
