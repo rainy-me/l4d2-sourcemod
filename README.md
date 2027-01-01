@@ -215,7 +215,7 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
 2. drop_secondary (forward 추가)  
    <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/drop_secondary>
 
-3. l4d_ai_hunter_skeet_dmg_fix  
+3. l4d_ai_hunter_skeet_dmg_fix (랙 보상 추가)  
    <https://github.com/fbef0102/L4D1_2-Plugins/tree/master/l4d_ai_hunter_skeet_dmg_fix>
 
 4. l4d_cutscene_nodamage  
