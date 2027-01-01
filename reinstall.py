@@ -63,7 +63,9 @@ def uninstall(game_dir: Path) -> None:
             shutil.rmtree(item)
         else:
             item.unlink()
-    shutil.rmtree(game_dir / "cfg/sourcemod", ignore_errors=True)
+    cfg_dir = game_dir / "cfg/sourcemod"
+    if cfg_dir.exists():
+        shutil.rmtree(cfg_dir)
     print("삭제 완료.")
 
 
@@ -80,11 +82,32 @@ def install(game_dir: Path) -> None:
     print("설치 완료.")
 
 
+def disable_nextmap(game_dir: Path) -> None:
+    """설치된 nextmap.smx를 plugins/disabled 폴더로 옮겨 비활성화."""
+    plugins = game_dir / "addons/sourcemod/plugins"
+    smx = plugins / "nextmap.smx"
+    if not smx.exists():
+        raise SystemExit("오류: plugins 폴더에 nextmap.smx가 없습니다.")
+    smx.replace(plugins / "disabled/nextmap.smx")
+    print("nextmap.smx 비활성화 완료.")
+
+
+def disable_flood_check(game_dir: Path) -> None:
+    """설치된 sourcemod.cfg의 sm_flood_time을 0으로 바꿔 채팅 도배 방지를 끈다."""
+    cfg = game_dir / "cfg/sourcemod/sourcemod.cfg"
+    # 줄바꿈(CRLF)을 그대로 두려고 바이트로 읽고 쓴다
+    data, count = re.subn(
+        rb"(?m)^sm_flood_time[^\r\n]*", b"sm_flood_time 0", cfg.read_bytes()
+    )
+    if count == 0:
+        raise SystemExit("오류: sourcemod.cfg에 sm_flood_time이 없습니다.")
+    cfg.write_bytes(data)
+    print("채팅 도배 방지 해제 완료.")
+
+
 def compile_plugins(game_dir: Path) -> None:
     """리포지토리의 PLUGIN_DIRS에 있는 .sp 파일을 컴파일해 plugins 폴더로 이동."""
     scripting_dir = game_dir / "addons/sourcemod/scripting"
-    failed = []  # 하나가 실패해도 나머지는 끝까지 컴파일한다
-
     for sp in sorted(i.name for d in PLUGIN_DIRS for i in d.glob("*/scripting/*.sp")):
         # flush해야 spcomp 출력보다 먼저 찍힌다
         print(f"\n컴파일: {sp}", flush=True)
@@ -99,10 +122,7 @@ def compile_plugins(game_dir: Path) -> None:
             check=False,
         )
         if result.returncode != 0:
-            failed.append(sp)
-    if failed:
-        print("\n컴파일 실패:", *failed, sep="\n  ")
-        raise SystemExit(1)
+            raise SystemExit(f"\n오류: {sp} 컴파일 실패")
     print("컴파일 및 적용 완료.")
 
 
@@ -112,6 +132,8 @@ def main() -> None:
     game_dir = l4d2_dir / "left4dead2"
     uninstall(game_dir)
     install(game_dir)
+    disable_nextmap(game_dir)
+    disable_flood_check(game_dir)
     compile_plugins(game_dir)
 
 
