@@ -281,6 +281,8 @@ float g_fOvStart[MAX_ENTS * MAX_CI_LAYERS];   // entity * MAX_CI_LAYERS + slot
 int   g_iInfCountTick[MAXPLAYERS + 1];
 int   g_iInfCount[MAXPLAYERS + 1];
 ConVar g_cvZSpeed;
+ConVar g_cvFeetYawRate, g_cvFeetMaxYawRate, g_cvFaceFrontTime;
+float g_fFeetYawRate = 180.0, g_fFeetMaxYawRate = 100.0, g_fFaceFrontTime = 2.0;   // the game's defaults, see ReadCvars
 int   g_iStatMoveBlend, g_iStatCommonMove, g_iStatSpawnTurn;
 bool  g_bEyeLocked;     // ApplyEyeDriven set the feet yaw from an eye lock
 float g_fResetSim[MAXPLAYERS + 1];   // sim time of the player's newest REC_RESET record, -1 = none
@@ -520,6 +522,15 @@ public void OnPluginStart()
 	g_cvMaxRate  = FindConVar("sv_maxupdaterate");
 	g_cvMinRatio = FindConVar("sv_client_min_interp_ratio");
 	g_cvMaxRatio = FindConVar("sv_client_max_interp_ratio");
+	g_cvFeetYawRate    = FindConVar("mp_feetyawrate");
+	g_cvFeetMaxYawRate = FindConVar("mp_feetmaxyawrate");
+	g_cvFaceFrontTime  = FindConVar("mp_facefronttime");
+	if (g_cvFeetYawRate != null)
+		g_cvFeetYawRate.AddChangeHook(OnCvarChanged);
+	if (g_cvFeetMaxYawRate != null)
+		g_cvFeetMaxYawRate.AddChangeHook(OnCvarChanged);
+	if (g_cvFaceFrontTime != null)
+		g_cvFaceFrontTime.AddChangeHook(OnCvarChanged);
 	g_cvEnable.AddChangeHook(OnCvarChanged);
 	g_cvTargets.AddChangeHook(OnCvarChanged);
 	g_cvDebug.AddChangeHook(OnCvarChanged);
@@ -697,6 +708,14 @@ void ReadCvars()
 	g_iTargets = g_cvTargets.IntValue;
 	g_iDebug   = g_cvDebug.IntValue;
 	g_bDraw    = g_cvDraw.BoolValue;
+
+	// how the animstate turns the feet (replicated, so the clients use the same values)
+	if (g_cvFeetYawRate != null)
+		g_fFeetYawRate = g_cvFeetYawRate.FloatValue;
+	if (g_cvFeetMaxYawRate != null)
+		g_fFeetMaxYawRate = g_cvFeetMaxYawRate.FloatValue;
+	if (g_cvFaceFrontTime != null)
+		g_fFaceFrontTime = g_cvFaceFrontTime.FloatValue;
 
 	if (wasEnabled && !g_bEnabled)
 		RestoreAll();
@@ -4080,12 +4099,11 @@ bool  g_bLockFromSnap;                           // FindEyeLockStart found the s
 // How the animstate turns the feet toward their goal (CTerrorPlayerAnimState::ConvergeAngles,
 // server_srv.so 0x503020, the same code in client.dll): each frame by
 //   min(mp_feetyawrate * r * clamp(gap / 45, 0.01, 1), mp_feetmaxyawrate * r) * frame time
-// with mp_feetyawrate 180, mp_feetmaxyawrate 100 and r = GetTurnRate (0x503bc0): 2 while the
-// animstate's speed is over 0.5, 1 below it. So 100 r degrees/s down to a 25 degree gap, then the
-// gap shrinks by e^(-4 r) per second. Seen with anim_showstate: e^-8 per second during a shove
-// stagger, and 200 degrees/s while a spawned Jockey turned to its run direction.
-#define FEET_YAW_RATE     180.0
-#define FEET_MAX_YAW_RATE 100.0
+// with r = GetTurnRate (0x503bc0): 2 while the animstate's speed is over 0.5, 1 below it. Both cvars
+// are replicated and read from the server (g_fFeetYawRate, g_fFeetMaxYawRate). With the defaults,
+// 180 and 100: 100 r degrees/s down to a 25 degree gap, then the gap shrinks by e^(-4 r) per second.
+// Seen with anim_showstate: e^-8 per second during a shove stagger, and 200 degrees/s while a
+// spawned Jockey turned to its run direction.
 #define FEET_TURN_MOVING  2.0
 
 // Called before a player's record is stored: on the start of an eye-lock run, keep the recent eye
@@ -4170,9 +4188,11 @@ float ConvergeFeet(float feet, float goal, float elapsed)
 // speed (server_srv.so CTerrorPlayerAnimState::UpdateFootYaw 0x504260, ComputePoseParam_AimYaw
 // 0x5004f0, the same code in client.dll):
 //   goal: when speed > 0.5 and speed > 0.9 * GetCurrentMaxGroundSpeed, the velocity yaw (+180 when
-//         that is more than 100 degrees from the eyes); otherwise it stays. Then it is kept within
-//         45 degrees of the eye yaw (90 for survivors).
-//   feet: ConvergeAngles toward the goal, r = 2 when speed > 0.5, else 1 (see FEET_YAW_RATE).
+//         that is more than 100 degrees from the eyes); otherwise it stays. Then, when the eye yaw
+//         has not changed for more than mp_facefronttime (default 2) and the player is not
+//         incapacitated, it is the eye yaw, moving or not: always with a negative value. Then it is
+//         kept within 45 degrees of the eye yaw (90 for survivors).
+//   feet: ConvergeAngles toward the goal, r = 2 when speed > 0.5, else 1 (see FEET_TURN_MOVING).
 //   aim:  T = eye yaw - feet yaw (folded past +-90). body_yaw += 2 * f * dt * (T - body_yaw) with
 //         f = 5 when speed > 0.5, else 3; head_yaw += 20 * dt * (T - body_yaw - head_yaw).
 // The client's speed is its estimate, which is 0 for the reset window (RESET_WINDOW_TIME) after it
@@ -4186,8 +4206,10 @@ float ConvergeFeet(float feet, float goal, float elapsed)
 
 #define SPAWN_TURN_TIME 2.0     // how long after a reset the difference is worked out
 
-float FeetGoal(float goal, float eye, bool fast, float velYaw, float lookRange)
+float FeetGoal(float goal, float eye, bool fast, float velYaw, float lookRange, bool faceFront)
 {
+	if (faceFront)
+		return AngleNorm(eye);
 	if (fast)
 	{
 		float d = AngleDiff(velYaw, eye);
@@ -4212,9 +4234,9 @@ float FeetStep(float cur, float goal, float eye, float r, float dt)
 		fac = ad / 45.0;
 		if (fac < 0.01) fac = 0.01;
 	}
-	float step = fac * FEET_YAW_RATE * r;
-	if (step > FEET_MAX_YAW_RATE * r)
-		step = FEET_MAX_YAW_RATE * r;
+	float step = fac * g_fFeetYawRate * r;
+	if (step > g_fFeetMaxYawRate * r)
+		step = g_fFeetMaxYawRate * r;
 	step *= dt;
 	if (step > ad)
 		return AngleNorm(goal);
@@ -4255,6 +4277,24 @@ float RecPoseRaw(ArrayList h, int idx, PoseModel pm, int i)
 	if (i == -1)
 		return 0.0;
 	return PoseRaw(pm, i, view_as<float>(h.Get(idx, REC_POSE + i)));
+}
+
+// The sim time the eye yaw of record 'idx' was last seen to change, which restarts the animstate's
+// mp_facefronttime timer: that of the oldest record with the same eye yaw in a row.
+// The history holds about sv_maxunlag seconds, so a longer stillness (the default 2) is not seen.
+float EyeStillSince(int entity, int idx)
+{
+	ArrayList h = g_hHistory[entity];
+	int size = g_iRingSize;
+	int tail = (g_iHead[entity] - g_iCount[entity] + 1 + size) % size;
+	while (idx != tail)
+	{
+		int prev = (idx - 1 + size) % size;
+		if (!h.Get(prev, REC_HASEYE) || h.Get(prev, REC_EYEY) != h.Get(idx, REC_EYEY))
+			break;
+		idx = prev;
+	}
+	return view_as<float>(h.Get(idx, REC_SIM));
 }
 
 // The client's feet yaw, body_yaw and head_yaw minus the server's at the record in effect at t,
@@ -4311,6 +4351,11 @@ bool ClientSpawnTurn(int entity, PoseModel pm, float t, float &dFeet, float &dBo
 		if (pm.idxBodyYaw != -1) bc = pm.start[pm.idxBodyYaw];
 		if (pm.idxHeadYaw != -1) hc = pm.start[pm.idxHeadYaw];
 	}
+	// mp_facefronttime: since when the eyes have been still (a client that has just made the entity
+	// starts counting there)
+	float stillS = EyeStillSince(entity, r);
+	float stillC = created ? R : stillS;
+	bool canFront = GetEntProp(entity, Prop_Send, "m_isIncapacitated") == 0;
 	float t0 = R;
 	bool wasWin = true;
 	jumped = false;
@@ -4324,7 +4369,15 @@ bool ClientSpawnTurn(int entity, PoseModel pm, float t, float &dFeet, float &dBo
 			continue;
 		t0 = t1;
 		if (h.Get(jn, REC_HASEYE))
-			eye = view_as<float>(h.Get(jn, REC_EYEY));
+		{
+			float newEye = view_as<float>(h.Get(jn, REC_EYEY));
+			if (newEye != eye)
+			{
+				stillS = t1;
+				stillC = t1;
+			}
+			eye = newEye;
+		}
 		float vx = view_as<float>(h.Get(jn, REC_VEL)), vy = view_as<float>(h.Get(jn, REC_VEL + 1));
 		float speed = SquareRoot(vx * vx + vy * vy);
 		bool moving = speed > 0.5;
@@ -4345,7 +4398,7 @@ bool ClientSpawnTurn(int entity, PoseModel pm, float t, float &dFeet, float &dBo
 		float rt = moving ? FEET_TURN_MOVING : 1.0;
 
 		// server
-		gs = FeetGoal(gs, eye, fast, velYaw, lookRange);
+		gs = FeetGoal(gs, eye, fast, velYaw, lookRange, canFront && t1 - stillS > g_fFaceFrontTime);
 		fs = FeetStep(fs, gs, eye, rt, dt);
 		AimStep(bs, hs, eye, fs, moving, dt, pm);
 
@@ -4386,7 +4439,7 @@ bool ClientSpawnTurn(int entity, PoseModel pm, float t, float &dFeet, float &dBo
 			jumped = true;
 		}
 		wasWin = win;
-		gc = FeetGoal(gc, eye, cfast, cyaw, lookRange);
+		gc = FeetGoal(gc, eye, cfast, cyaw, lookRange, canFront && t1 - stillC > g_fFaceFrontTime);
 		fc = FeetStep(fc, gc, eye, cmoving ? FEET_TURN_MOVING : 1.0, dt);
 		AimStep(bc, hc, eye, fc, cmoving, dt, pm);
 	}
