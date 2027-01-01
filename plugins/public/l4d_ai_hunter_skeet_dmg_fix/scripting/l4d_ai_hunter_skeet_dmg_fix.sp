@@ -47,6 +47,10 @@ Address g_pLagCompensationManager;
 int g_iOffs_m_pCurrentPlayer;
 int g_iOffs_m_isCurrentlyDoingCompensation;
 
+// Tells l4d2_skill_detect about the pounce, as the hunter isn't pouncing on the server anymore
+// forward void L4D_OnLagCompPounce(int hunter, int attacker, int pouncing);
+GlobalForward g_fwdOnLagCompPounce;
+
 int 
     iHunterSkeetDamage[MAXPLAYERS+1];
 
@@ -65,6 +69,8 @@ public void OnPluginStart()
     g_bCvarLagComp = g_hCvarLagComp.BoolValue;
     g_hCvarEnable.AddChangeHook(ConVarChanged_Cvars);
     g_hCvarLagComp.AddChangeHook(ConVarChanged_Cvars);
+
+    g_fwdOnLagCompPounce = new GlobalForward("L4D_OnLagCompPounce", ET_Ignore, Param_Cell, Param_Cell, Param_Cell);
 
     if (GetEngineVersion() == Engine_Left4Dead2) {
         LoadLagCompGameData();
@@ -194,7 +200,15 @@ bool WasPouncingForAttacker(int victim, int attacker)
     if (timestamp <= 0.0) { return false; }
 
     float targetTime;
-    return GetLagCompTargetTime(attacker, targetTime) && targetTime < timestamp - duration;
+    if (!GetLagCompTargetTime(attacker, targetTime) || targetTime >= timestamp - duration) { return false; }
+
+    Call_StartForward(g_fwdOnLagCompPounce);
+    Call_PushCell(victim);
+    Call_PushCell(attacker);
+    Call_PushCell(true);
+    Call_Finish();
+
+    return true;
 }
 
 // The time the server rewinds to for this client, see CLagCompensationManager::StartLagCompensation

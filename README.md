@@ -257,7 +257,7 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
 16. l4d_fix_stagger_dir  
     <https://github.com/Target5150/MoYu_Server_Stupid_Plugins/tree/master/The%20Last%20Stand/l4d_fix_stagger_dir>
 
-17. l4d_lagcomp_skeet (버그 수정)  
+17. l4d_lagcomp_skeet (버그 수정, forward 추가)  
     <https://github.com/Target5150/MoYu_Server_Stupid_Plugins/tree/master/The%20Last%20Stand/l4d_lagcomp_skeet>
 
 18. l4d_rock_invuln_duration (기본값 0 설정)  

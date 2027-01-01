@@ -85,8 +85,14 @@ methodmap GameDataWrapper < GameData {
 	}
 }
 
+// Tells l4d2_skill_detect about the result, as it reads the flag before it's adjusted here
+// forward void L4D_OnLagCompPounce(int hunter, int attacker, int pouncing);
+GlobalForward g_fwdOnLagCompPounce;
+
 public void OnPluginStart()
 {
+	g_fwdOnLagCompPounce = new GlobalForward("L4D_OnLagCompPounce", ET_Ignore, Param_Cell, Param_Cell, Param_Cell);
+
 	GameDataWrapper gd = new GameDataWrapper("l4d_lagcomp_skeet");
 	g_LagCompensationManager = view_as<CLagCompensationManager>(gd.GetAddress("g_LagCompensationManager"));
 	g_iOffs_m_pCurrentPlayer = gd.GetOffset("CLagCompensationManager::m_pCurrentPlayer");
@@ -118,6 +124,10 @@ MRESReturn DTR_OnTakeDamageInternal(int victim, DHookParam hParams)
 	g_iSaveClient = -1;
 	g_iSave_m_isAttemptingToPounce = -1;
 
+	// The game doesn't check the flag for AI hunters here
+	if (IsFakeClient(victim))
+		return MRES_Ignored;
+
 	int ability = GetEntPropEnt(victim, Prop_Send, "m_customAbility");
 	if (ability == -1 || !IsAbilityLunge(ability))
 		return MRES_Ignored;
@@ -143,8 +153,7 @@ MRESReturn DTR_OnTakeDamageInternal(int victim, DHookParam hParams)
 		float flLungeStartTime = GetEntPropFloat(ability, Prop_Send, "m_lungeStartTime");
 
 		g_iSave_m_isAttemptingToPounce = GetEntProp(victim, Prop_Send, "m_isAttemptingToPounce");
-		g_iSet_m_isAttemptingToPounce = flTargetTime >= flLungeStartTime;
-		SetEntProp(victim, Prop_Send, "m_isAttemptingToPounce", g_iSet_m_isAttemptingToPounce);
+		SetPounceFlag(victim, attacker, flTargetTime >= flLungeStartTime);
 	}
 	else
 	{
@@ -154,12 +163,23 @@ MRESReturn DTR_OnTakeDamageInternal(int victim, DHookParam hParams)
 			float flLungeEndTime = lungeCooldownTiemr.m_timestamp - lungeCooldownTiemr.m_duration;
 
 			g_iSave_m_isAttemptingToPounce = GetEntProp(victim, Prop_Send, "m_isAttemptingToPounce");
-			g_iSet_m_isAttemptingToPounce = flTargetTime < flLungeEndTime;
-			SetEntProp(victim, Prop_Send, "m_isAttemptingToPounce", g_iSet_m_isAttemptingToPounce);
+			SetPounceFlag(victim, attacker, flTargetTime < flLungeEndTime);
 		}
 	}
 
 	return MRES_Ignored;
+}
+
+void SetPounceFlag(int victim, int attacker, bool pouncing)
+{
+	g_iSet_m_isAttemptingToPounce = pouncing;
+	SetEntProp(victim, Prop_Send, "m_isAttemptingToPounce", g_iSet_m_isAttemptingToPounce);
+
+	Call_StartForward(g_fwdOnLagCompPounce);
+	Call_PushCell(victim);
+	Call_PushCell(attacker);
+	Call_PushCell(pouncing);
+	Call_Finish();
 }
 
 MRESReturn DTR_OnTakeDamageInternal_Post(int victim, DHookParam hParams)
