@@ -10,11 +10,9 @@
 #define MAX_LEVEL       28
 #define SI_COUNT        6
 #define MAX_COMMON      100
-#define BASE_COMMON     30
 #define MAX_RESPAWN     999
 #define MAX_RELAX_TIME  999
 #define MAX_RELAX_FLOW  99999
-#define BASE_RELAX_FLOW 3000.0
 #define SLOT_MARGIN     5
 
 // 디렉터가 묻는 키이자 저장 파일의 키
@@ -47,10 +45,8 @@ static const char g_sNames[SI_COUNT][] = { "Boomer", "Charger", "Hunter", "Jocke
 // 디렉터가 묻는 키이자 저장 파일의 키
 static const char g_sRelaxTimeKeys[RELAX_TIME_COUNT][] = { "RelaxMinInterval", "RelaxMaxInterval" };
 
-// director_relax_min_interval, director_relax_max_interval의 게임 기본값
-static const float g_fBaseRelaxTime[RELAX_TIME_COUNT] = { 30.0, 45.0 };
-
 ConVar g_hConVarGameMode;
+ConVar g_hConVarCommonLimit;
 ConVar g_hConVarRelaxTime[RELAX_TIME_COUNT];
 ConVar g_hConVarRelaxFlow;
 bool   g_bAllowed;                        // coop, realism에서만 동작한다
@@ -70,7 +66,7 @@ public Plugin myinfo =
     name        = "L4D2 Hard X System",
     author      = "Rainy",
     description = "하드 모드를 적용합니다.",
-    version     = "1.6.1",
+    version     = "1.6.2",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_hard_x_system"
 };
 
@@ -80,6 +76,7 @@ public void OnPluginStart()
     g_hConVarGameMode.AddChangeHook(ConVarChanged_GameMode);
     ReadGameMode();
 
+    g_hConVarCommonLimit               = FindConVar("z_common_limit");
     g_hConVarRelaxTime[RELAX_TIME_MIN] = FindConVar("director_relax_min_interval");
     g_hConVarRelaxTime[RELAX_TIME_MAX] = FindConVar("director_relax_max_interval");
     g_hConVarRelaxFlow                 = FindConVar("director_relax_max_flow_travel");
@@ -347,13 +344,13 @@ int GetRespawnInterval()
     return g_iRespawn != -1 ? g_iRespawn : GetBaseRespawn();
 }
 
-// 맵 스크립트가 정한 값, 없으면 게임 기본값. cvar는 서버에서 바꿨을 수 있어 읽지 않는다
+// 맵 스크립트가 정한 값, 없으면 디렉터가 쓰는 cvar 값
 int GetDefaultCommon()
 {
     g_bReadingDefault = true;
     int limit         = L4D2_GetScriptValueInt("cm_CommonLimit", -1);
     if (limit == -1)
-        limit = L4D2_GetScriptValueInt("CommonLimit", BASE_COMMON);
+        limit = L4D2_GetScriptValueInt("CommonLimit", g_hConVarCommonLimit.IntValue);
     g_bReadingDefault = false;
     return limit;
 }
@@ -369,7 +366,7 @@ bool GetDefaultAggressive()
 int GetDefaultRelaxTime(int index)
 {
     g_bReadingDefault = true;
-    float seconds     = L4D2_GetScriptValueFloat(g_sRelaxTimeKeys[index], g_fBaseRelaxTime[index]);
+    float seconds     = L4D2_GetScriptValueFloat(g_sRelaxTimeKeys[index], g_hConVarRelaxTime[index].FloatValue);
     g_bReadingDefault = false;
     return RoundToNearest(seconds);
 }
@@ -377,7 +374,7 @@ int GetDefaultRelaxTime(int index)
 int GetDefaultRelaxFlow()
 {
     g_bReadingDefault = true;
-    float flow        = L4D2_GetScriptValueFloat(RELAX_FLOW_KEY, BASE_RELAX_FLOW);
+    float flow        = L4D2_GetScriptValueFloat(RELAX_FLOW_KEY, g_hConVarRelaxFlow.FloatValue);
     g_bReadingDefault = false;
     return RoundToNearest(flow);
 }
