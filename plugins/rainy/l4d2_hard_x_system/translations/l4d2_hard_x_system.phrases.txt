@@ -28,12 +28,6 @@
         "en"    "!harda <on | off> - Turn aggressive SI on or off."
         "ko"    "!harda <on | off> - 공격적 특좀을 켜거나 끕니다."
     }
-    "Common Usage"
-    {
-        "#format"   "{1:d}"
-        "en"        "!hardc <0 ~ {1} | reset> - Set the limit of CI.\nreset: Restore the director default."
-        "ko"        "!hardc <0 ~ {1} | reset> - 일좀의 제한을 설정합니다.\nreset: 원래 값으로 되돌립니다."
-    }
     "Relax Time Usage"
     {
         "#format"   "{1:d}"
@@ -45,6 +39,12 @@
         "#format"   "{1:d}"
         "en"        "!hardf <1 ~ {1} | reset> - Set the director relax flow.\nRelax ends early once the survivors advance this far (about 52 = 1m).\nreset: Restore the director default."
         "ko"        "!hardf <1 ~ {1} | reset> - 디렉터의 릴렉스 플로우를 설정합니다.\n생존자가 이만큼 전진하면 시간이 남아도 릴렉스가 끝납니다 (약 52 = 1m).\nreset: 원래 값으로 되돌립니다."
+    }
+    "Common Usage"
+    {
+        "#format"   "{1:d}"
+        "en"        "!hardc <0 ~ {1} | reset> - Set the limit of CI.\nreset: Restore the director default."
+        "ko"        "!hardc <0 ~ {1} | reset> - 일좀의 제한을 설정합니다.\nreset: 원래 값으로 되돌립니다."
     }
     "Save Failed"
     {
@@ -89,23 +89,11 @@
         "en"        "{default}, others {olive}{1} (default)"
         "ko"        "{default}, 나머지 {olive}{1} (원래 값)"
     }
-    "Limit Default"
-    {
-        "#format"   "{1:d}"
-        "en"        " {olive}(default {1})"
-        "ko"        " {olive}(원래 {1})"
-    }
     "Seconds Default"
     {
         "#format"   "{1:d}"
         "en"        " {olive}(default {1}s)"
         "ko"        " {olive}(원래 {1}초)"
-    }
-    "Range Default"
-    {
-        "#format"   "{1:d},{2:d}"
-        "en"        " {olive}(default {1} ~ {2}s)"
-        "ko"        " {olive}(원래 {1} ~ {2}초)"
     }
     "On Default"
     {
@@ -116,6 +104,18 @@
     {
         "en"    " {olive}(default OFF)"
         "ko"    " {olive}(원래 꺼짐)"
+    }
+    "Range Default"
+    {
+        "#format"   "{1:d},{2:d}"
+        "en"        " {olive}(default {1} ~ {2}s)"
+        "ko"        " {olive}(원래 {1} ~ {2}초)"
+    }
+    "Limit Default"
+    {
+        "#format"   "{1:d}"
+        "en"        " {olive}(default {1})"
+        "ko"        " {olive}(원래 {1})"
     }
     "Slots Warning"
     {
@@ -156,18 +156,6 @@
         "en"    "Aggressive SI {olive}OFF (default)"
         "ko"    "공격적 특좀 {olive}꺼짐 (원래 값)"
     }
-    "Common Limit"
-    {
-        "#format"   "{1:d}"
-        "en"        "CI limit {lightgreen}{1}"
-        "ko"        "일좀 제한 {lightgreen}{1}"
-    }
-    "Common Limit Default"
-    {
-        "#format"   "{1:d}"
-        "en"        "CI limit {olive}{1} (default)"
-        "ko"        "일좀 제한 {olive}{1} (원래 값)"
-    }
     "Relax Time"
     {
         "#format"   "{1:d},{2:d}"
@@ -191,5 +179,17 @@
         "#format"   "{1:d}"
         "en"        "Relax flow {olive}{1} (default)"
         "ko"        "릴렉스 플로우 {olive}{1} (원래 값)"
+    }
+    "Common Limit"
+    {
+        "#format"   "{1:d}"
+        "en"        "CI limit {lightgreen}{1}"
+        "ko"        "일좀 제한 {lightgreen}{1}"
+    }
+    "Common Limit Default"
+    {
+        "#format"   "{1:d}"
+        "en"        "CI limit {olive}{1} (default)"
+        "ko"        "일좀 제한 {olive}{1} (원래 값)"
     }
 }
