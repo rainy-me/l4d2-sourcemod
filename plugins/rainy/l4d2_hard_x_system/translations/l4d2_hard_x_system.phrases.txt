@@ -34,11 +34,17 @@
         "en"        "!hardc <0 ~ {1} | reset> - Set the limit of CI.\nreset: Restore the director default."
         "ko"        "!hardc <0 ~ {1} | reset> - 일좀의 제한을 설정합니다.\nreset: 디렉터 기본값으로 되돌립니다."
     }
-    "Relax Usage"
+    "Relax Time Usage"
     {
         "#format"   "{1:d}"
         "en"        "!hardt <min> <max> - Set the director relax time in seconds.\n!hardt reset - Restore the director default.\nmin, max: 1 ~ {1}. Both are required, and min cannot be higher than max."
         "ko"        "!hardt <최소> <최대> - 디렉터의 릴렉스 시간(초)을 설정합니다.\n!hardt reset - 디렉터 기본값으로 되돌립니다.\n최소, 최대: 1 ~ {1}. 둘 다 입력해야 하며, 최소는 최대보다 클 수 없습니다."
+    }
+    "Relax Flow Usage"
+    {
+        "#format"   "{1:d}"
+        "en"        "!hardf <1 ~ {1} | reset> - Set the director relax flow.\nRelax ends early once the survivors advance this far (about 52 = 1m).\nreset: Restore the director default."
+        "ko"        "!hardf <1 ~ {1} | reset> - 디렉터의 릴렉스 플로우를 설정합니다.\n생존자가 이만큼 전진하면 시간이 남아도 릴렉스가 끝납니다 (약 52 = 1m).\nreset: 디렉터 기본값으로 되돌립니다."
     }
     "Hard Off"
     {
@@ -52,37 +58,14 @@
     }
     "Activation"
     {
-        "#format"   "{1:s},{2:d},{3:s}"
-        "en"        "{green}★ {default}{1} Hard {lightgreen}{2}{3}"
-        "ko"        "{green}★ {default}{1} Hard {lightgreen}{2}{3}"
+        "#format"   "{1:s},{2:d}"
+        "en"        "{green}★ {default}{1} Hard {lightgreen}{2}"
+        "ko"        "{green}★ {default}{1} Hard {lightgreen}{2}"
     }
-    "Custom Limits"
+    "Custom"
     {
-        "en"    "SI limits"
-        "ko"    "특좀 제한"
-    }
-    "Custom Respawn"
-    {
-        "#format"   "{1:d}"
-        "en"        "respawn {lightgreen}{1}s{default}"
-        "ko"        "리스폰 {lightgreen}{1}초{default}"
-    }
-    "Custom Aggressive"
-    {
-        "en"    "aggressive"
-        "ko"    "공격적"
-    }
-    "Custom Common"
-    {
-        "#format"   "{1:d}"
-        "en"        "CI {lightgreen}{1}{default}"
-        "ko"        "일좀 {lightgreen}{1}{default}"
-    }
-    "Custom Relax"
-    {
-        "#format"   "{1:d},{2:d}"
-        "en"        "relax {lightgreen}{1} ~ {2}s{default}"
-        "ko"        "릴렉스 {lightgreen}{1} ~ {2}초{default}"
+        "en"    " {default}(custom)"
+        "ko"    " {default}(커스텀)"
     }
     "SI Limits"
     {
@@ -191,5 +174,17 @@
         "#format"   "{1:d},{2:d}"
         "en"        "Relax time {olive}{1} ~ {2}s (default)"
         "ko"        "릴렉스 시간 {olive}{1} ~ {2}초 (기본값)"
+    }
+    "Relax Flow"
+    {
+        "#format"   "{1:d}"
+        "en"        "Relax flow {lightgreen}{1}"
+        "ko"        "릴렉스 플로우 {lightgreen}{1}"
+    }
+    "Relax Flow Default"
+    {
+        "#format"   "{1:d}"
+        "en"        "Relax flow {olive}{1} (default)"
+        "ko"        "릴렉스 플로우 {olive}{1} (기본값)"
     }
 }

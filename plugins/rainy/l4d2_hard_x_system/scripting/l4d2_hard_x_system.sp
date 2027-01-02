@@ -5,15 +5,20 @@
 #include <left4dhooks>
 #include <multicolors>
 
-#define ADMINS_FILE "ems/admin system/admins.txt"
-#define MIN_LEVEL   1
-#define MAX_LEVEL   28
-#define SI_COUNT    6
-#define MAX_COMMON  100
-#define BASE_COMMON 30
-#define MAX_RESPAWN 999
-#define MAX_RELAX   999
-#define SLOT_MARGIN 5
+#define ADMINS_FILE     "ems/admin system/admins.txt"
+#define MIN_LEVEL       1
+#define MAX_LEVEL       28
+#define SI_COUNT        6
+#define MAX_COMMON      100
+#define BASE_COMMON     30
+#define MAX_RESPAWN     999
+#define MAX_RELAX_TIME  999
+#define MAX_RELAX_FLOW  99999
+#define BASE_RELAX_FLOW 3000.0
+#define SLOT_MARGIN     5
+
+// 디렉터가 묻는 키이자 저장 파일의 키
+#define RELAX_FLOW_KEY  "RelaxMaxFlowTravel"
 
 // 디렉터는 최대 특좀 수가 이보다 적어도 스폰 슬롯을 이만큼 유지한다
 #define MIN_SPAWN_SLOTS 3
@@ -25,43 +30,45 @@ enum
     CMD_RESPAWN,
     CMD_AGGRESSIVE,
     CMD_COMMON,
-    CMD_RELAX
+    CMD_RELAX_TIME,
+    CMD_RELAX_FLOW
 };
 
 enum
 {
-    RELAX_MIN,
-    RELAX_MAX,
-    RELAX_COUNT
+    RELAX_TIME_MIN,
+    RELAX_TIME_MAX,
+    RELAX_TIME_COUNT
 };
 
 // 디렉터가 묻는 키는 이름 + "Limit" (HunterLimit)
 static const char g_sNames[SI_COUNT][] = { "Boomer", "Charger", "Hunter", "Jockey", "Smoker", "Spitter" };
 
 // 디렉터가 묻는 키이자 저장 파일의 키
-static const char g_sRelaxKeys[RELAX_COUNT][] = { "RelaxMinInterval", "RelaxMaxInterval" };
+static const char g_sRelaxTimeKeys[RELAX_TIME_COUNT][] = { "RelaxMinInterval", "RelaxMaxInterval" };
 
 // director_relax_min_interval, director_relax_max_interval의 게임 기본값
-static const float g_fBaseRelax[RELAX_COUNT] = { 30.0, 45.0 };
+static const float g_fBaseRelaxTime[RELAX_TIME_COUNT] = { 30.0, 45.0 };
 
 ConVar g_hConVarGameMode;
-bool   g_bAllowed;               // coop, realism에서만 동작한다
+bool   g_bAllowed;                        // coop, realism에서만 동작한다
 char   g_sGameMode[32];
 char   g_sPath[PLATFORM_MAX_PATH];
-int    g_iLevel;                 // 0이면 꺼짐
-int    g_iLimits[SI_COUNT];      // -1이면 GetBaseLimit() 값
-int    g_iRespawn;               // -1이면 레벨 기준 기본값 (6 이하 20, 7 이상 15)
-bool   g_bAggressive;            // cm_AggressiveSpecials. 꺼져 있으면 디렉터 기본값
-int    g_iCommonLimit;           // cm_CommonLimit. -1이면 디렉터 기본값
-int    g_iRelax[RELAX_COUNT];    // 최소, 최대는 항상 함께 설정한다. -1이면 디렉터 기본값
-bool   g_bReadingDefault;        // 디렉터 기본값을 읽는 동안에는 응답하지 않는다
+int    g_iLevel;                          // 0이면 꺼짐
+int    g_iLimits[SI_COUNT];               // -1이면 GetBaseLimit() 값
+int    g_iRespawn;                        // -1이면 레벨 기준 기본값 (6 이하 20, 7 이상 15)
+bool   g_bAggressive;                     // cm_AggressiveSpecials. 꺼져 있으면 디렉터 기본값
+int    g_iCommonLimit;                    // cm_CommonLimit. -1이면 디렉터 기본값
+int    g_iRelaxTime[RELAX_TIME_COUNT];    // 최소, 최대는 항상 함께 설정한다. -1이면 디렉터 기본값
+int    g_iRelaxFlow;                      // 이 거리만큼 전진하면 시간이 남아도 릴렉스가 끝난다. -1이면 디렉터 기본값
+bool   g_bReadingDefault;                 // 디렉터 기본값을 읽는 동안에는 응답하지 않는다
 
 public Plugin myinfo =
 {
     name        = "L4D2 Hard X System",
     author      = "Rainy",
     description = "하드 모드를 적용합니다.",
-    version     = "1.5.3",
+    version     = "1.6.0",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_hard_x_system"
 };
 
@@ -81,7 +88,8 @@ public void OnPluginStart()
     RegConsoleCmd("sm_hardr", Cmd_Respawn, "Set the SI respawn interval.");
     RegConsoleCmd("sm_harda", Cmd_Aggressive, "Turn aggressive SI on or off.");
     RegConsoleCmd("sm_hardc", Cmd_Common, "Set the limit of CI.");
-    RegConsoleCmd("sm_hardt", Cmd_Relax, "Set the director relax time.");
+    RegConsoleCmd("sm_hardt", Cmd_RelaxTime, "Set the director relax time.");
+    RegConsoleCmd("sm_hardf", Cmd_RelaxFlow, "Set the director relax flow.");
 }
 
 void ConVarChanged_GameMode(ConVar convar, const char[] oldValue, const char[] newValue)
@@ -127,13 +135,17 @@ void LoadSettings()
                 g_iLimits[i] = limit;
         }
 
-        int minTime = kv.GetNum(g_sRelaxKeys[RELAX_MIN], -1);
-        int maxTime = kv.GetNum(g_sRelaxKeys[RELAX_MAX], -1);
-        if (IsValidRelax(minTime, maxTime))
+        int minTime = kv.GetNum(g_sRelaxTimeKeys[RELAX_TIME_MIN], -1);
+        int maxTime = kv.GetNum(g_sRelaxTimeKeys[RELAX_TIME_MAX], -1);
+        if (IsValidRelaxTime(minTime, maxTime))
         {
-            g_iRelax[RELAX_MIN] = minTime;
-            g_iRelax[RELAX_MAX] = maxTime;
+            g_iRelaxTime[RELAX_TIME_MIN] = minTime;
+            g_iRelaxTime[RELAX_TIME_MAX] = maxTime;
         }
+
+        int flow = kv.GetNum(RELAX_FLOW_KEY, -1);
+        if (flow >= 1 && flow <= MAX_RELAX_FLOW)
+            g_iRelaxFlow = flow;
     }
     delete kv;
 }
@@ -154,11 +166,13 @@ void SaveSettings()
         if (g_iLimits[i] != -1)
             kv.SetNum(g_sNames[i], g_iLimits[i]);
     }
-    for (int i = 0; i < RELAX_COUNT; i++)
+    for (int i = 0; i < RELAX_TIME_COUNT; i++)
     {
-        if (g_iRelax[i] != -1)
-            kv.SetNum(g_sRelaxKeys[i], g_iRelax[i]);
+        if (g_iRelaxTime[i] != -1)
+            kv.SetNum(g_sRelaxTimeKeys[i], g_iRelaxTime[i]);
     }
+    if (g_iRelaxFlow != -1)
+        kv.SetNum(RELAX_FLOW_KEY, g_iRelaxFlow);
     kv.ExportToFile(g_sPath);
     delete kv;
 }
@@ -168,10 +182,11 @@ void ResetCustomSettings()
     g_iRespawn     = -1;
     g_bAggressive  = false;
     g_iCommonLimit = -1;
+    g_iRelaxFlow   = -1;
     for (int i = 0; i < SI_COUNT; i++)
         g_iLimits[i] = -1;
-    for (int i = 0; i < RELAX_COUNT; i++)
-        g_iRelax[i] = -1;
+    for (int i = 0; i < RELAX_TIME_COUNT; i++)
+        g_iRelaxTime[i] = -1;
 }
 
 public Action L4D_OnGetScriptValueInt(const char[] key, int &retVal)
@@ -226,13 +241,21 @@ Action OverrideScriptValue(const char[] key, any &retVal, bool isFloat)
 
         value = g_iCommonLimit;
     }
-    else if (StrEqual(key, g_sRelaxKeys[RELAX_MIN]) || StrEqual(key, g_sRelaxKeys[RELAX_MAX]))
+    else if (StrEqual(key, g_sRelaxTimeKeys[RELAX_TIME_MIN]) || StrEqual(key, g_sRelaxTimeKeys[RELAX_TIME_MAX]))
     {
         // 설정하지 않았으면 응답하지 않고 디렉터 기본값에 맡긴다
-        if (!HasCustomRelax())
+        if (!HasCustomRelaxTime())
             return Plugin_Continue;
 
-        value = g_iRelax[StrEqual(key, g_sRelaxKeys[RELAX_MIN]) ? RELAX_MIN : RELAX_MAX];
+        value = g_iRelaxTime[StrEqual(key, g_sRelaxTimeKeys[RELAX_TIME_MIN]) ? RELAX_TIME_MIN : RELAX_TIME_MAX];
+    }
+    else if (StrEqual(key, RELAX_FLOW_KEY))
+    {
+        // 설정하지 않았으면 응답하지 않고 디렉터 기본값에 맡긴다
+        if (g_iRelaxFlow == -1)
+            return Plugin_Continue;
+
+        value = g_iRelaxFlow;
     }
     else
     {
@@ -332,27 +355,35 @@ bool GetDefaultAggressive()
     return aggressive;
 }
 
-int GetDefaultRelax(int index)
+int GetDefaultRelaxTime(int index)
 {
     g_bReadingDefault = true;
-    float seconds     = L4D2_GetScriptValueFloat(g_sRelaxKeys[index], g_fBaseRelax[index]);
+    float seconds     = L4D2_GetScriptValueFloat(g_sRelaxTimeKeys[index], g_fBaseRelaxTime[index]);
     g_bReadingDefault = false;
     return RoundToNearest(seconds);
 }
 
-bool HasCustomLimits()
+int GetDefaultRelaxFlow()
+{
+    g_bReadingDefault = true;
+    float flow        = L4D2_GetScriptValueFloat(RELAX_FLOW_KEY, BASE_RELAX_FLOW);
+    g_bReadingDefault = false;
+    return RoundToNearest(flow);
+}
+
+bool HasCustomSettings()
 {
     for (int i = 0; i < SI_COUNT; i++)
     {
         if (g_iLimits[i] != -1)
             return true;
     }
-    return false;
+    return g_iRespawn != -1 || g_bAggressive || g_iCommonLimit != -1 || HasCustomRelaxTime() || g_iRelaxFlow != -1;
 }
 
-bool HasCustomRelax()
+bool HasCustomRelaxTime()
 {
-    return g_iRelax[RELAX_MIN] != -1;
+    return g_iRelaxTime[RELAX_TIME_MIN] != -1;
 }
 
 public void L4D_OnFirstSurvivorLeftSafeArea_Post(int client)
@@ -391,9 +422,14 @@ Action Cmd_Common(int client, int args)
     return HandleCommand(client, args, CMD_COMMON);
 }
 
-Action Cmd_Relax(int client, int args)
+Action Cmd_RelaxTime(int client, int args)
 {
-    return HandleCommand(client, args, CMD_RELAX);
+    return HandleCommand(client, args, CMD_RELAX_TIME);
+}
+
+Action Cmd_RelaxFlow(int client, int args)
+{
+    return HandleCommand(client, args, CMD_RELAX_FLOW);
 }
 
 Action HandleCommand(int client, int args, int type)
@@ -436,8 +472,10 @@ Action HandleCommand(int client, int args, int type)
         OnAggressiveCommand(client, args);
     else if (type == CMD_COMMON)
         OnCommonCommand(client, args);
+    else if (type == CMD_RELAX_TIME)
+        OnRelaxTimeCommand(client, args);
     else
-        OnRelaxCommand(client, args);
+        OnRelaxFlowCommand(client, args);
     return Plugin_Handled;
 }
 
@@ -550,7 +588,7 @@ void OnCommonCommand(int client, int args)
     SaveSettings();
 }
 
-void OnRelaxCommand(int client, int args)
+void OnRelaxTimeCommand(int client, int args)
 {
     char minArg[16], maxArg[16];
     GetCmdArg(1, minArg, sizeof(minArg));
@@ -561,17 +599,33 @@ void OnRelaxCommand(int client, int args)
     if (args == 1)
         ok = StrEqual(minArg, "reset", false);
     else if (args == 2)
-        ok = ParseInt(minArg, minTime) && ParseInt(maxArg, maxTime) && IsValidRelax(minTime, maxTime);
+        ok = ParseInt(minArg, minTime) && ParseInt(maxArg, maxTime) && IsValidRelaxTime(minTime, maxTime);
 
     if (!ok)
     {
-        CReplyToCommand(client, "%t", "Relax Usage", MAX_RELAX);
+        CReplyToCommand(client, "%t", "Relax Time Usage", MAX_RELAX_TIME);
         return;
     }
 
-    g_iRelax[RELAX_MIN] = minTime;
-    g_iRelax[RELAX_MAX] = maxTime;
-    PrintSetting(CMD_RELAX, false);
+    g_iRelaxTime[RELAX_TIME_MIN] = minTime;
+    g_iRelaxTime[RELAX_TIME_MAX] = maxTime;
+    PrintSetting(CMD_RELAX_TIME, false);
+    SaveSettings();
+}
+
+void OnRelaxFlowCommand(int client, int args)
+{
+    char arg[16];
+    int  flow;
+    GetCmdArg(1, arg, sizeof(arg));
+    if (args != 1 || !ParseSetting(arg, 1, MAX_RELAX_FLOW, flow))
+    {
+        CReplyToCommand(client, "%t", "Relax Flow Usage", MAX_RELAX_FLOW);
+        return;
+    }
+
+    g_iRelaxFlow = flow;
+    PrintSetting(CMD_RELAX_FLOW, false);
     SaveSettings();
 }
 
@@ -610,46 +664,20 @@ void PrintInfo()
         CPrintToChatAll("%t", "Player Slots Warning", MaxClients, g_iLevel + SLOT_MARGIN);
     PrintLimits();
     PrintSetting(CMD_RESPAWN, true, CMD_AGGRESSIVE);
-    PrintSetting(CMD_COMMON, true, CMD_RELAX);
+    PrintSetting(CMD_COMMON, true);
+    PrintSetting(CMD_RELAX_TIME, true, CMD_RELAX_FLOW);
 }
 
-// showCustom이면 바꾼 설정을 뒤에 덧붙인다
+// showCustom이면 바꾼 설정이 있는지도 알린다. 자세한 값은 !hard로 본다
 void PrintActivation(bool showCustom)
 {
     if (g_iLevel == 0)
         return;
 
-    // 덧붙는 문구도 받는 사람의 언어로 만들어야 해서 한 명씩 보낸다
-    char suffix[256];
-    for (int i = 1; i <= MaxClients; i++)
-    {
-        if (!IsClientInGame(i) || IsFakeClient(i))
-            continue;
-
-        if (showCustom)
-            FormatCustom(i, suffix, sizeof(suffix));
-        CPrintToChat(i, "%t", "Activation", g_sGameMode, g_iLevel, suffix);
-    }
-}
-
-// 바꾼 설정만 쉼표로 이어 괄호 하나로 묶는다. 없으면 빈 문자열
-void FormatCustom(int client, char[] text, int maxlen)
-{
-    text[0] = '\0';
-    if (HasCustomLimits())
-        Format(text, maxlen, "%s, %T", text, "Custom Limits", client);
-    if (g_iRespawn != -1)
-        Format(text, maxlen, "%s, %T", text, "Custom Respawn", client, g_iRespawn);
-    if (g_bAggressive)
-        Format(text, maxlen, "%s, %T", text, "Custom Aggressive", client);
-    if (g_iCommonLimit != -1)
-        Format(text, maxlen, "%s, %T", text, "Custom Common", client, g_iCommonLimit);
-    if (HasCustomRelax())
-        Format(text, maxlen, "%s, %T", text, "Custom Relax", client, g_iRelax[RELAX_MIN], g_iRelax[RELAX_MAX]);
-
-    // 맨 앞의 ", "는 떼어낸다
-    if (text[0] != '\0')
-        Format(text, maxlen, " {default}(%s)", text[2]);
+    if (showCustom && HasCustomSettings())
+        CPrintToChatAll("%t%t", "Activation", g_sGameMode, g_iLevel, "Custom");
+    else
+        CPrintToChatAll("%t", "Activation", g_sGameMode, g_iLevel);
 }
 
 // 바꾼 특좀만 이름을 적고, 나머지는 기본값 하나로 묶는다
@@ -739,19 +767,32 @@ void FormatSetting(int client, int type, bool showDefault, char[] text, int maxl
                 Format(text, maxlen, "%s%T", text, "Limit Default", client, GetDefaultCommon());
         }
     }
-    else
+    else if (type == CMD_RELAX_TIME)
     {
-        int minTime = GetDefaultRelax(RELAX_MIN);
-        int maxTime = GetDefaultRelax(RELAX_MAX);
-        if (!HasCustomRelax())
+        int minTime = GetDefaultRelaxTime(RELAX_TIME_MIN);
+        int maxTime = GetDefaultRelaxTime(RELAX_TIME_MAX);
+        if (!HasCustomRelaxTime())
         {
             FormatEx(text, maxlen, "%T", "Relax Time Default", client, minTime, maxTime);
         }
         else
         {
-            FormatEx(text, maxlen, "%T", "Relax Time", client, g_iRelax[RELAX_MIN], g_iRelax[RELAX_MAX]);
+            FormatEx(text, maxlen, "%T", "Relax Time", client, g_iRelaxTime[RELAX_TIME_MIN], g_iRelaxTime[RELAX_TIME_MAX]);
             if (showDefault)
                 Format(text, maxlen, "%s%T", text, "Range Default", client, minTime, maxTime);
+        }
+    }
+    else
+    {
+        if (g_iRelaxFlow == -1)
+        {
+            FormatEx(text, maxlen, "%T", "Relax Flow Default", client, GetDefaultRelaxFlow());
+        }
+        else
+        {
+            FormatEx(text, maxlen, "%T", "Relax Flow", client, g_iRelaxFlow);
+            if (showDefault)
+                Format(text, maxlen, "%s%T", text, "Limit Default", client, GetDefaultRelaxFlow());
         }
     }
 }
@@ -789,9 +830,9 @@ bool IsValidLevel(int level)
     return level == 0 || (level >= MIN_LEVEL && level <= MAX_LEVEL);
 }
 
-bool IsValidRelax(int minTime, int maxTime)
+bool IsValidRelaxTime(int minTime, int maxTime)
 {
-    return minTime >= 1 && minTime <= maxTime && maxTime <= MAX_RELAX;
+    return minTime >= 1 && minTime <= maxTime && maxTime <= MAX_RELAX_TIME;
 }
 
 // "reset"이면 -1, 아니면 min ~ max 범위의 정수만 받는다
