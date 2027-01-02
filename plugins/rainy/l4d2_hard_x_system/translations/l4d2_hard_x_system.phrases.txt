@@ -32,19 +32,19 @@
     {
         "#format"   "{1:d}"
         "en"        "!hardc <0 ~ {1} | reset> - Set the limit of CI.\nreset: Restore the director default."
-        "ko"        "!hardc <0 ~ {1} | reset> - 일좀의 제한을 설정합니다.\nreset: 디렉터 기본값으로 되돌립니다."
+        "ko"        "!hardc <0 ~ {1} | reset> - 일좀의 제한을 설정합니다.\nreset: 원래 값으로 되돌립니다."
     }
     "Relax Time Usage"
     {
         "#format"   "{1:d}"
         "en"        "!hardt <min> <max> - Set the director relax time in seconds.\n!hardt reset - Restore the director default.\nmin, max: 1 ~ {1}. Both are required, and min cannot be higher than max."
-        "ko"        "!hardt <최소> <최대> - 디렉터의 릴렉스 시간(초)을 설정합니다.\n!hardt reset - 디렉터 기본값으로 되돌립니다.\n최소, 최대: 1 ~ {1}. 둘 다 입력해야 하며, 최소는 최대보다 클 수 없습니다."
+        "ko"        "!hardt <최소> <최대> - 디렉터의 릴렉스 시간(초)을 설정합니다.\n!hardt reset - 원래 값으로 되돌립니다.\n최소, 최대: 1 ~ {1}. 둘 다 입력해야 하며, 최소는 최대보다 클 수 없습니다."
     }
     "Relax Flow Usage"
     {
         "#format"   "{1:d}"
         "en"        "!hardf <1 ~ {1} | reset> - Set the director relax flow.\nRelax ends early once the survivors advance this far (about 52 = 1m).\nreset: Restore the director default."
-        "ko"        "!hardf <1 ~ {1} | reset> - 디렉터의 릴렉스 플로우를 설정합니다.\n생존자가 이만큼 전진하면 시간이 남아도 릴렉스가 끝납니다 (약 52 = 1m).\nreset: 디렉터 기본값으로 되돌립니다."
+        "ko"        "!hardf <1 ~ {1} | reset> - 디렉터의 릴렉스 플로우를 설정합니다.\n생존자가 이만큼 전진하면 시간이 남아도 릴렉스가 끝납니다 (약 52 = 1m).\nreset: 원래 값으로 되돌립니다."
     }
     "Save Failed"
     {
@@ -81,41 +81,41 @@
     {
         "#format"   "{1:d}"
         "en"        "SI limits {olive}{1} each (default)"
-        "ko"        "특좀 제한 {olive}각 {1} (기본값)"
+        "ko"        "특좀 제한 {olive}각 {1} (원래 값)"
     }
     "SI Limits Rest"
     {
         "#format"   "{1:d}"
         "en"        "{default}, others {olive}{1} (default)"
-        "ko"        "{default}, 나머지 {olive}{1} (기본값)"
+        "ko"        "{default}, 나머지 {olive}{1} (원래 값)"
     }
     "Limit Default"
     {
         "#format"   "{1:d}"
         "en"        " {olive}(default {1})"
-        "ko"        " {olive}(기본값 {1})"
+        "ko"        " {olive}(원래 {1})"
     }
     "Seconds Default"
     {
         "#format"   "{1:d}"
         "en"        " {olive}(default {1}s)"
-        "ko"        " {olive}(기본값 {1}초)"
+        "ko"        " {olive}(원래 {1}초)"
     }
     "Range Default"
     {
         "#format"   "{1:d},{2:d}"
         "en"        " {olive}(default {1} ~ {2}s)"
-        "ko"        " {olive}(기본값 {1} ~ {2}초)"
+        "ko"        " {olive}(원래 {1} ~ {2}초)"
     }
     "On Default"
     {
         "en"    " {olive}(default ON)"
-        "ko"    " {olive}(기본값 켜짐)"
+        "ko"    " {olive}(원래 켜짐)"
     }
     "Off Default"
     {
         "en"    " {olive}(default OFF)"
-        "ko"    " {olive}(기본값 꺼짐)"
+        "ko"    " {olive}(원래 꺼짐)"
     }
     "Slots Warning"
     {
@@ -139,7 +139,7 @@
     {
         "#format"   "{1:d}"
         "en"        "Respawn interval {olive}{1}s (default)"
-        "ko"        "리스폰 간격 {olive}{1}초 (기본값)"
+        "ko"        "리스폰 간격 {olive}{1}초 (원래 값)"
     }
     "Aggressive On"
     {
@@ -149,12 +149,12 @@
     "Aggressive On Default"
     {
         "en"    "Aggressive SI {olive}ON (default)"
-        "ko"    "공격적 특좀 {olive}켜짐 (기본값)"
+        "ko"    "공격적 특좀 {olive}켜짐 (원래 값)"
     }
     "Aggressive Off Default"
     {
         "en"    "Aggressive SI {olive}OFF (default)"
-        "ko"    "공격적 특좀 {olive}꺼짐 (기본값)"
+        "ko"    "공격적 특좀 {olive}꺼짐 (원래 값)"
     }
     "Common Limit"
     {
@@ -166,7 +166,7 @@
     {
         "#format"   "{1:d}"
         "en"        "CI limit {olive}{1} (default)"
-        "ko"        "일좀 제한 {olive}{1} (기본값)"
+        "ko"        "일좀 제한 {olive}{1} (원래 값)"
     }
     "Relax Time"
     {
@@ -178,7 +178,7 @@
     {
         "#format"   "{1:d},{2:d}"
         "en"        "Relax time {olive}{1} ~ {2}s (default)"
-        "ko"        "릴렉스 시간 {olive}{1} ~ {2}초 (기본값)"
+        "ko"        "릴렉스 시간 {olive}{1} ~ {2}초 (원래 값)"
     }
     "Relax Flow"
     {
@@ -190,6 +190,6 @@
     {
         "#format"   "{1:d}"
         "en"        "Relax flow {olive}{1} (default)"
-        "ko"        "릴렉스 플로우 {olive}{1} (기본값)"
+        "ko"        "릴렉스 플로우 {olive}{1} (원래 값)"
     }
 }
