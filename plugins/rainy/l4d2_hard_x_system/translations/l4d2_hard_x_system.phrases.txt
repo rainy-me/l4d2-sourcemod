@@ -46,6 +46,11 @@
         "en"        "!hardf <1 ~ {1} | reset> - Set the director relax flow.\nRelax ends early once the survivors advance this far (about 52 = 1m).\nreset: Restore the director default."
         "ko"        "!hardf <1 ~ {1} | reset> - 디렉터의 릴렉스 플로우를 설정합니다.\n생존자가 이만큼 전진하면 시간이 남아도 릴렉스가 끝납니다 (약 52 = 1m).\nreset: 디렉터 기본값으로 되돌립니다."
     }
+    "Save Failed"
+    {
+        "en"    "{green}Warning:{default} could not save the settings. They will be lost on restart."
+        "ko"    "{green}경고:{default} 설정을 저장하지 못했습니다. 재시작하면 사라집니다."
+    }
     "Hard Off"
     {
         "en"    "{default}[Hard X System]{green} OFF"

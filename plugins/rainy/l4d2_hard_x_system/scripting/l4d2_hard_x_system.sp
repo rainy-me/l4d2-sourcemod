@@ -51,6 +51,8 @@ static const char g_sRelaxTimeKeys[RELAX_TIME_COUNT][] = { "RelaxMinInterval", "
 static const float g_fBaseRelaxTime[RELAX_TIME_COUNT] = { 30.0, 45.0 };
 
 ConVar g_hConVarGameMode;
+ConVar g_hConVarRelaxTime[RELAX_TIME_COUNT];
+ConVar g_hConVarRelaxFlow;
 bool   g_bAllowed;                        // coop, realism에서만 동작한다
 char   g_sGameMode[32];
 char   g_sPath[PLATFORM_MAX_PATH];
@@ -68,7 +70,7 @@ public Plugin myinfo =
     name        = "L4D2 Hard X System",
     author      = "Rainy",
     description = "하드 모드를 적용합니다.",
-    version     = "1.6.0",
+    version     = "1.6.1",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_hard_x_system"
 };
 
@@ -77,6 +79,10 @@ public void OnPluginStart()
     g_hConVarGameMode = FindConVar("mp_gamemode");
     g_hConVarGameMode.AddChangeHook(ConVarChanged_GameMode);
     ReadGameMode();
+
+    g_hConVarRelaxTime[RELAX_TIME_MIN] = FindConVar("director_relax_min_interval");
+    g_hConVarRelaxTime[RELAX_TIME_MAX] = FindConVar("director_relax_max_interval");
+    g_hConVarRelaxFlow                 = FindConVar("director_relax_max_flow_travel");
 
     LoadTranslations("l4d2_hard_x_system.phrases");
 
@@ -150,7 +156,7 @@ void LoadSettings()
     delete kv;
 }
 
-void SaveSettings()
+void SaveSettings(int client)
 {
     KeyValues kv = new KeyValues("HardXSystem");
     kv.SetNum("level", g_iLevel);
@@ -173,7 +179,11 @@ void SaveSettings()
     }
     if (g_iRelaxFlow != -1)
         kv.SetNum(RELAX_FLOW_KEY, g_iRelaxFlow);
-    kv.ExportToFile(g_sPath);
+    if (!kv.ExportToFile(g_sPath))
+    {
+        LogError("Failed to save settings: %s", g_sPath);
+        CReplyToCommand(client, "%t", "Save Failed");
+    }
     delete kv;
 }
 
@@ -208,11 +218,7 @@ Action OverrideScriptValue(const char[] key, any &retVal, bool isFloat)
         return Plugin_Continue;
 
     int value;
-    if (StrEqual(key, "ActiveChallenge"))
-    {
-        value = 1;
-    }
-    else if (StrEqual(key, "cm_MaxSpecials") || StrEqual(key, "DominatorLimit"))
+    if (StrEqual(key, "cm_MaxSpecials") || StrEqual(key, "DominatorLimit"))
     {
         value = g_iLevel;
     }
@@ -247,7 +253,10 @@ Action OverrideScriptValue(const char[] key, any &retVal, bool isFloat)
         if (!HasCustomRelaxTime())
             return Plugin_Continue;
 
-        value = g_iRelaxTime[StrEqual(key, g_sRelaxTimeKeys[RELAX_TIME_MIN]) ? RELAX_TIME_MIN : RELAX_TIME_MAX];
+        int index = StrEqual(key, g_sRelaxTimeKeys[RELAX_TIME_MIN]) ? RELAX_TIME_MIN : RELAX_TIME_MAX;
+        value     = g_iRelaxTime[index];
+        if (IsShorterMapRelax(isFloat ? view_as<float>(retVal) : float(retVal), g_hConVarRelaxTime[index], value))
+            return Plugin_Continue;
     }
     else if (StrEqual(key, RELAX_FLOW_KEY))
     {
@@ -256,6 +265,8 @@ Action OverrideScriptValue(const char[] key, any &retVal, bool isFloat)
             return Plugin_Continue;
 
         value = g_iRelaxFlow;
+        if (IsShorterMapRelax(isFloat ? view_as<float>(retVal) : float(retVal), g_hConVarRelaxFlow, value))
+            return Plugin_Continue;
     }
     else
     {
@@ -501,7 +512,7 @@ void OnHardCommand(int client, int args)
     {
         PrintInfo();
     }
-    SaveSettings();
+    SaveSettings(client);
 }
 
 void OnLimitCommand(int client, int args)
@@ -536,7 +547,7 @@ void OnLimitCommand(int client, int args)
             g_iLimits[i] = limit;
     }
     PrintLimits();
-    SaveSettings();
+    SaveSettings(client);
 }
 
 void OnRespawnCommand(int client, int args)
@@ -552,7 +563,7 @@ void OnRespawnCommand(int client, int args)
 
     g_iRespawn = seconds;
     PrintSetting(CMD_RESPAWN, false);
-    SaveSettings();
+    SaveSettings(client);
 }
 
 void OnAggressiveCommand(int client, int args)
@@ -569,7 +580,7 @@ void OnAggressiveCommand(int client, int args)
 
     g_bAggressive = enable;
     PrintSetting(CMD_AGGRESSIVE, false);
-    SaveSettings();
+    SaveSettings(client);
 }
 
 void OnCommonCommand(int client, int args)
@@ -585,7 +596,7 @@ void OnCommonCommand(int client, int args)
 
     g_iCommonLimit = limit;
     PrintSetting(CMD_COMMON, false);
-    SaveSettings();
+    SaveSettings(client);
 }
 
 void OnRelaxTimeCommand(int client, int args)
@@ -610,7 +621,7 @@ void OnRelaxTimeCommand(int client, int args)
     g_iRelaxTime[RELAX_TIME_MIN] = minTime;
     g_iRelaxTime[RELAX_TIME_MAX] = maxTime;
     PrintSetting(CMD_RELAX_TIME, false);
-    SaveSettings();
+    SaveSettings(client);
 }
 
 void OnRelaxFlowCommand(int client, int args)
@@ -626,7 +637,7 @@ void OnRelaxFlowCommand(int client, int args)
 
     g_iRelaxFlow = flow;
     PrintSetting(CMD_RELAX_FLOW, false);
-    SaveSettings();
+    SaveSettings(client);
 }
 
 // "a,b,c" -> 종류 비트마스크. 모르는 이름이 하나라도 있으면 0
@@ -828,6 +839,13 @@ bool IsListedInAdminsTxt(int client)
 bool IsValidLevel(int level)
 {
     return level == 0 || (level >= MIN_LEVEL && level <= MAX_LEVEL);
+}
+
+// 맵 이벤트는 좀비 떼가 끊기지 않게 릴렉스를 짧게 줄여 두므로, 그 값이 설정보다 짧으면 덮어쓰지 않는다.
+// 맵 스크립트에 값이 없으면 디렉터 값은 cvar 값과 같다.
+bool IsShorterMapRelax(float current, ConVar convar, int custom)
+{
+    return current != convar.FloatValue && current < float(custom);
 }
 
 bool IsValidRelaxTime(int minTime, int maxTime)
