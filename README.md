@@ -120,7 +120,7 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
     생존자 봇을 처치하고 중도 참가자를 부활시킵니다.
 
 28. [l4d2_npc_lagcomp_fix](/plugins/rainy/l4d2_npc_lagcomp_fix/)  
-    일반좀비와 윗치의 랙 보상에 cl_interp_npcs를 반영하여 화면에 보이는 위치와 피격 위치를 맞춥니다.
+    총을 쏠 때 일반좀비와 윗치의 랙 보상에 cl_interp_npcs를 반영하여 화면에 보이는 위치와 피격 위치를 맞춥니다.
 
 29. [l4d2_observer](/plugins/rainy/l4d2_observer/)  
     !ob 명령으로 캐릭터를 봇에게 넘기고 완전한 관전자가 될 수 있도록 합니다.

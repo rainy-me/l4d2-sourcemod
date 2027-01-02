@@ -5,10 +5,12 @@
 #include <sdktools>
 #include <dhooks>
 
-#define GAMEDATA       "l4d2_npc_lagcomp_fix"
-#define MAX_ENTITIES   2049
-#define QUERY_INTERVAL 5.0
+#define GAMEDATA              "l4d2_npc_lagcomp_fix"
+#define MAX_ENTITIES          2049
+#define QUERY_INTERVAL        5.0
+#define LAG_COMPENSATE_BOUNDS 0    // LagCompensationType: 근접무기와 밀치기
 
+DynamicDetour g_hStartLagCompensation;
 DynamicDetour g_hBacktrackEntity;
 int           g_iOffsetLerpTime;
 
@@ -18,6 +20,7 @@ bool          g_bEnable;
 float         g_fMaxUnlag;
 
 bool          g_bHooked;
+bool          g_bGunshot;                       // 지금 랙 보상이 총격 때문인지
 bool          g_bNpc[MAX_ENTITIES];
 int           g_iShooter;                       // 지금 명령을 처리 중인 플레이어
 int           g_iNpcInterpTicks[MAXPLAYERS + 1];
@@ -26,8 +29,8 @@ public Plugin myinfo =
 {
     name        = "L4D2 NPC Lag Compensation Fix",
     author      = "Rainy",
-    description = "일반좀비와 윗치의 랙 보상에 cl_interp_npcs를 반영하여 화면에 보이는 위치와 피격 위치를 맞춥니다.",
-    version     = "1.0.1",
+    description = "총을 쏠 때 일반좀비와 윗치의 랙 보상에 cl_interp_npcs를 반영하여 화면에 보이는 위치와 피격 위치를 맞춥니다.",
+    version     = "1.1.0",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/rainy/l4d2_npc_lagcomp_fix"
 };
 
@@ -39,6 +42,9 @@ public void OnPluginStart()
 
     // DHooks는 이름이 같은 함수 설정을 모든 게임데이터에서 하나로 합치므로 l4d2_posesync와 겹치지 않는 이름을 쓴다.
     // 이름이 같고 인자 이름이 다르면 인자 수가 늘어나 크래시한다.
+    g_hStartLagCompensation = DynamicDetour.FromConf(gameData, "l4d2_npc_lagcomp_fix::StartLagCompensation");
+    if (g_hStartLagCompensation == null)
+        SetFailState("Failed to create detour 'CLagCompensationManager::StartLagCompensation'.");
     g_hBacktrackEntity = DynamicDetour.FromConf(gameData, "l4d2_npc_lagcomp_fix::BacktrackEntity");
     if (g_hBacktrackEntity == null)
         SetFailState("Failed to create detour 'CLagCompensationManager::BacktrackEntity'.");
@@ -47,10 +53,12 @@ public void OnPluginStart()
     delete gameData;
     if (g_iOffsetLerpTime == -1)
         SetFailState("Failed to get offset 'CBasePlayer::m_fLerpTime'.");
+    if (!g_hStartLagCompensation.Enable(Hook_Pre, DHook_StartLagCompensation))
+        SetFailState("Failed to detour 'CLagCompensationManager::StartLagCompensation'.");
 
     g_hConVarEnable = CreateConVar(
         "l4d2_npc_lagcomp_fix", "1",
-        "Rewind common infected and witches by the shooter's cl_interp_npcs (0 = off, 1 = on)",
+        "Rewind common infected and witches by the shooter's cl_interp_npcs for gunshots (0 = off, 1 = on)",
         _, true, 0.0, true, 1.0);
     g_hConVarMaxUnlag = FindConVar("sv_maxunlag");
     AutoExecConfig(true, "l4d2_npc_lagcomp_fix");
@@ -163,11 +171,19 @@ void ConVarQuery_NpcInterp(QueryCookie cookie, int client, ConVarQueryResult res
     g_iNpcInterpTicks[client] = interp > 0.0 ? TimeToTicks(interp) : 0;
 }
 
+// 근접무기와 밀치기는 사거리가 짧아서 더 되감으면 달려오는 좀비가 늦게 닿으므로 총격에만 적용한다.
+// 총격의 종류는 2이고 l4d2_posesync가 1로 바꾸기도 하지만, 근접무기와 밀치기는 항상 0이다.
+MRESReturn DHook_StartLagCompensation(DHookParam params)
+{
+    g_bGunshot = params.Get(2) != LAG_COMPENSATE_BOUNDS;
+    return MRES_Ignored;
+}
+
 // 엔진은 모든 엔티티를 cl_interp만큼만 되감지만, 클라이언트는 일반 좀비와 윗치를 cl_interp_npcs만큼 늦게 그린다.
 // 클라이언트의 보간은 정수 틱 단위이므로 두 값의 틱 차이만큼 목표 시각을 더 과거로 옮긴다.
 MRESReturn DHook_BacktrackEntity(DHookReturn ret, DHookParam params)
 {
-    if (!g_bEnable || g_iShooter == 0 || g_iNpcInterpTicks[g_iShooter] == 0)
+    if (!g_bEnable || !g_bGunshot || g_iShooter == 0 || g_iNpcInterpTicks[g_iShooter] == 0)
         return MRES_Ignored;
 
     int entity = params.Get(1);

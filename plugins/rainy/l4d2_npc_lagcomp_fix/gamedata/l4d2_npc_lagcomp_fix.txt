@@ -4,6 +4,40 @@
 	{
 		"Functions"
 		{
+			/* void CLagCompensationManager::StartLagCompensation(CBasePlayer *player, LagCompensationType type,
+			 *     const Vector &weaponPos, const QAngle &weaponAngles, float weaponRange)
+			 */
+			"l4d2_npc_lagcomp_fix::StartLagCompensation"
+			{
+				"signature"		"CLagCompensationManager::StartLagCompensation"
+				"callconv"		"thiscall"
+				"return"		"void"
+				"this"			"ignore"
+				"arguments"
+				{
+					"player"
+					{
+						"type"	"cbaseentity"
+					}
+					"type"
+					{
+						"type"	"int"
+					}
+					"weaponPos"
+					{
+						"type"	"int"
+					}
+					"weaponAngles"
+					{
+						"type"	"int"
+					}
+					"weaponRange"
+					{
+						"type"	"float"
+					}
+				}
+			}
+
 			/* bool CLagCompensationManager::BacktrackEntity(CBaseEntity *entity, float targetTime,
 			 *     LagRecordList *track, LagRecord *restore, LagRecord *change, bool wantsAnims)
 			 */
@@ -57,6 +91,14 @@
 
 		"Signatures"
 		{
+			/* 윈도우에서는 "CLagCompensationManager::StartLagCompensation with NULL CUserCmd!!!" 문자열을 참조하는 함수이다 */
+			"CLagCompensationManager::StartLagCompensation"
+			{
+				"library"		"server"
+				"linux"			"@_ZN23CLagCompensationManager20StartLagCompensationEP11CBasePlayer19LagCompensationTypeRK6VectorRK6QAnglef"
+				"windows"		"\x55\x8B\xEC\x83\xEC\x64\x53\x33\xC0\x56\x89\x4D\xF8\x57\x83\xC1"
+			}
+
 			/* 윈도우에서는 "BacktrackEntity" 문자열을 참조하는 함수이고, StartLagCompensation이 호출한다 */
 			"CLagCompensationManager::BacktrackEntity"
 			{
