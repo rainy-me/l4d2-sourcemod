@@ -18,7 +18,7 @@ public Plugin myinfo =
 {
     name        = "L4D2 Kick Dead SI",
     author      = "Rainy",
-    description = "죽은 특수좀비 봇을 즉시 추방하여 리스폰이 지연되지 않게 합니다.",
+    description = "죽은 특수좀비 봇을 추방하여 리스폰 간격이 6초 미만일 때의 지연을 막습니다.",
     version     = "1.0.1",
     url         = "https://github.com/rainy-me/l4d2-sourcemod/tree/main/plugins/archive/l4d2_kick_dead_si"
 };

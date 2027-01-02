@@ -194,7 +194,7 @@ Rainy의 Left 4 Dead 2 SourceMod 구성 모음입니다.
    유탄이 하늘에 닿아 사라지지 않고, 하늘이 끝없이 열려 있는 것처럼 다시 떨어지게 합니다.
 
 5. [l4d2_kick_dead_si](/plugins/archive/l4d2_kick_dead_si/)  
-   죽은 특수좀비 봇을 즉시 추방하여 리스폰이 지연되지 않게 합니다.
+   죽은 특수좀비 봇을 추방하여 리스폰 간격이 6초 미만일 때의 지연을 막습니다.
 
 6. [l4d2_no_ledge_hang](/plugins/archive/l4d2_no_ledge_hang/)  
    생존자가 난간에 매달리는 기능을 제거합니다.
